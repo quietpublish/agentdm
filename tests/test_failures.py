@@ -457,6 +457,18 @@ class T12CountNudge(Base):
         finally:
             os.chmod(victim, 0o600)
 
+    def test_half_created_mailbox_counts_as_empty_not_unavailable(self):            # DM-09
+        """mailbox.Maildir creates the folder, then tmp, new and cur one at a time; a count taken in that
+        window found no new/ and raised. A missing new/ or cur/ holds no message (delivery renames into
+        new/), so it counts zero, while an unreadable message still raises (above)."""
+        from agentdm.awareness import pending_requests, unread_count
+        os.makedirs(self.store._p("mail", "half"), mode=0o700)                     # the folder, nothing inside
+        self.assertEqual(unread_count(self.store, "half"), 0)
+        self.assertEqual(pending_requests(self.store, "half"), 0)
+        os.makedirs(self.store._p("mail", "half", "new"), mode=0o700)              # new/ made, cur/ not yet
+        self.assertEqual(unread_count(self.store, "half"), 0)
+        self.assertEqual(pending_requests(self.store, "half"), 0)
+
     def test_prompt_hook_prints_one_metadata_line_or_nothing(self):
         hook = os.path.join(ROOT, "hooks", "agentdm-prompt-hook.py")
         p, reg = self.holder("w2", session="sess-w2")

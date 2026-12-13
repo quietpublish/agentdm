@@ -19,6 +19,8 @@ def unread_count(store, alias, from_alias=None):
             return 0
         n = 0
         for sub in ("new", "cur"):
+            if not os.path.isdir(os.path.join(base, sub)):
+                continue                             # Maildir makes new/ and cur/ after the folder: none yet
             for fn in os.listdir(os.path.join(base, sub)):
                 m = store._parse(os.path.join(base, sub, fn))
                 # Stored From is family/alias@agentdm. The family and partial aliases
@@ -43,6 +45,8 @@ def pending_requests(store, alias):
             return 0
         n = 0
         for sub in ("new", "cur"):
+            if not os.path.isdir(os.path.join(base, sub)):
+                continue                             # Maildir makes new/ and cur/ after the folder: none yet
             for fn in os.listdir(os.path.join(base, sub)):
                 m = store._parse(os.path.join(base, sub, fn))
                 if m["kind"] in REQUEST_KINDS and not os.path.exists(store._p("outcomes", f"{_mid_key(m['message_id'])}.json")):
