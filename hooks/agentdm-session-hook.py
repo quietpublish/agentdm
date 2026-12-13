@@ -64,7 +64,8 @@ def main():
         from agentdm.store import resolve_store
         store = resolve_store(cwd)
         store.host_bind(host_pid(), session, source=f"hook:{event}:{source}".rstrip(":"),
-                        ended=event.lower().endswith("end"), clears_others=(source == "clear"))
+                        ended=event.lower().endswith("end"), clears_others=(source == "clear"),
+                        reason=data.get("reason") or None)
     except Exception as exc:
         sys.stderr.write(f"agentdm-session-hook: {exc}\n")
     return 0

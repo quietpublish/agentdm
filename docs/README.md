@@ -26,6 +26,7 @@ names and path placeholders. Known limitations belong here, not only in a journa
 - [Executable test contract](TEST_CONTRACT.md): Given/When/Then scenarios.
 - [Acceptance trial](ACCEPTANCE_TRIAL.md): operator-owned live evidence protocol.
 - [Acceptance trial record 2026-09-12](ACCEPTANCE_TRIAL_2026_09_12.md): preconditions as found and the day's observations.
+- [P-1 follow-up 2026-12-13](P1_FOLLOWUP_2026_12_13.md): a resumed Claude session now reads online; what changed and what stays fail-closed.
 - [Acceptance trial record 2026-09-13](ACCEPTANCE_TRIAL_2026_09_13.md): the first working session with every nudge path live on both hosts.
 - [Idle-holder design note 2026-09-13](IDLE_HOLDER_DESIGN_NOTE_2026_09_13.md): what can and cannot inform an idle agent, and four composable pieces.
 - [Roadmap](ROADMAP.md): intent and acceptance gates, not a support promise.

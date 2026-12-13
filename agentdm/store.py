@@ -257,23 +257,63 @@ class Store:
         b["ended_at"] = _now()
         _write_json(self._p("bindings", f"{inc}.json"), b)
 
-    def host_bind(self, host_pid, session_id, source, ended=False, clears_others=False):
+    _LINKS = ("cleared-by:", "resumed-by:")
+    _LINK_KINDS = {"clear": "cleared-by:", "resume": "resumed-by:"}
+
+    def host_bind(self, host_pid, session_id, source, ended=False, clears_others=False, reason=None):
         """Per-session records under one host pid. An end only ends ITS OWN session id (DM-04): two
         sessions can share a host process (Codex app-server threads), and a SessionStart with source
-        `clear` replaces the previous session in the same process."""
-        path = self._p("bindings", "host", f"{int(host_pid)}.json")
-        b = _read_json(path) or {"sessions": {}}
-        sessions = b.setdefault("sessions", {})
-        if ended:
-            rec = sessions.setdefault(session_id, {"source": source, "bound_at": None, "ended_at": None})
-            rec["ended_at"], rec["ended_source"] = _now(), source
-        else:
-            if clears_others:
-                for sid, rec in sessions.items():
-                    if sid != session_id and rec.get("ended_at") is None:
-                        rec["ended_at"], rec["ended_source"] = _now(), f"cleared-by:{session_id}"
-            sessions[session_id] = {"source": source, "bound_at": _now(), "ended_at": None}
-        _write_json(path, b)
+        `clear` replaces the previous session in the same process.
+
+        An end records SessionEnd's `reason` as `end_reason`. A `clear` or `resume` succession is linked
+        in `ended_source` (`cleared-by:B` / `resumed-by:B`) by whichever of the end and the start is
+        recorded second, only inside this host pid and only when exactly one candidate exists. The
+        read-modify-write holds an advisory flock, so two hooks for one pid never lose each other."""
+        import fcntl
+        pid = int(host_pid)
+        path = self._p("bindings", "host", f"{pid}.json")
+        os.makedirs(self._p("bindings", "host"), exist_ok=True)
+        with open(self._p("bindings", f"host-{pid}.lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            b = _read_json(path) or {"sessions": {}}
+            sessions = b.setdefault("sessions", {})
+            if ended:
+                rec = sessions.setdefault(session_id, {"source": source, "bound_at": None, "ended_at": None})
+                linked = (rec.get("ended_source") or "").startswith(self._LINKS) and rec.get("ended_at")
+                if not linked:
+                    rec["ended_at"], rec["ended_source"] = _now(), source
+                if reason:
+                    rec["end_reason"] = reason
+                    prefix = self._LINK_KINDS.get(reason)
+                    if prefix and not linked:
+                        succ = [sid for sid, r in sessions.items()
+                                if sid != session_id and r.get("start_kind") == reason and r.get("bound_at")
+                                and r.get("ended_at") is None and not self._claimed(sessions, sid)]
+                        if len(succ) == 1:
+                            rec["ended_source"] = f"{prefix}{succ[0]}"
+            else:
+                kind = source.rsplit(":", 1)[-1] if source.startswith("hook:SessionStart:") else None
+                if clears_others:
+                    for sid, rec in sessions.items():
+                        if sid != session_id and rec.get("ended_at") is None:
+                            rec["ended_at"], rec["ended_source"] = _now(), f"cleared-by:{session_id}"
+                new = {"source": source, "bound_at": _now(), "ended_at": None}
+                if kind:
+                    new["start_kind"] = kind
+                prefix = self._LINK_KINDS.get(kind)
+                if prefix:
+                    pred = [sid for sid, r in sessions.items()
+                            if sid != session_id and r.get("ended_at") and r.get("end_reason") == kind
+                            and not (r.get("ended_source") or "").startswith(self._LINKS)]
+                    if len(pred) == 1:
+                        sessions[pred[0]]["ended_source"] = f"{prefix}{session_id}"
+                sessions[session_id] = new
+            _write_json(path, b)
+
+    @staticmethod
+    def _claimed(sessions, sid):
+        return any((r.get("ended_source") or "") in (f"resumed-by:{sid}", f"cleared-by:{sid}")
+                   for r in sessions.values())
 
     def host_binding(self, host_pid):
         return _read_json(self._p("bindings", "host", f"{int(host_pid)}.json"))
@@ -294,7 +334,7 @@ class Store:
             return env
         sessions = host.get("sessions", {})
 
-        def follow(sid):                              # walk explicit clear-successions to the live head
+        def follow(sid):                              # walk explicit clear/resume successions to the live head
             seen = set()
             while sid in sessions and sid not in seen:
                 seen.add(sid)
@@ -302,7 +342,7 @@ class Store:
                 if r.get("ended_at") is None:
                     return sid, r
                 src = r.get("ended_source") or ""
-                if not src.startswith("cleared-by:"):
+                if not src.startswith(self._LINKS):
                     return sid, r                     # ended for real
                 sid = src.split(":", 1)[1]
             return None, None
