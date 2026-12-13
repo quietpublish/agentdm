@@ -14,6 +14,20 @@ It prints no stdout. A breadcrumb is evidence for matching a transport to a
 session, not permission to label ambiguous transports online. Multiple threads
 under one host process can legitimately remain `transport-only`.
 
+Each host process gets one record, `bindings/host/<pid>.json`, holding one entry
+per session. An entry has `ended_at` and `ended_source` once the session ends,
+and `end_reason` with the `reason` the host sent on `SessionEnd` (for example
+`clear`, `resume` or `prompt_input_exit`). A `SessionStart` entry records its
+`start_kind`, the host's `source`. When a session ends with reason `clear` or
+`resume` and exactly one session starts with the same source in the same host
+process, the ended session's `ended_source` becomes `cleared-by:<new session>`
+or `resumed-by:<new session>`. The link is written by whichever of the end and
+the start is recorded second, so it does not depend on hook order. It is never
+written across host processes, for other reasons, or when more than one
+candidate exists, and a later end does not erase it. Writes to one host record
+are serialized with an advisory lock under `bindings/`, so two hooks for the
+same process do not lose each other's entry. Older records are not backfilled.
+
 Review [the session script](../hooks/agentdm-session-hook.py). Replace both
 absolute-path placeholders below with the interpreter and checkout paths you
 selected during setup. The escaped quotes preserve paths containing spaces.
