@@ -15,6 +15,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         python: ['3.9', '3.11', '3.14']
+        # ubuntu-latest (26.04) has no Python 3.9 build; keep the README's 3.9+ promise tested on Linux.
+        exclude:
+          - os: ubuntu-latest
+            python: '3.9'
+        include:
+          - os: ubuntu-24.04
+            python: '3.9'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     env:
