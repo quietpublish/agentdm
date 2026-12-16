@@ -52,7 +52,7 @@ class Hardening(AcceptanceCase):
         for bad in ("../aliases/alpha", str(self.root / "aliases/alpha"), "alpha\n"):
             with self.subTest(bad=bad), self.assertRaises(AgentdmError):
                 self.s.send("human", None, bad, "s", "b")
-        with self.assertRaises(AgentdmError):
+        with self.assertRaisesRegex(AgentdmError, "^invalid claim id$"):
             self.s.release("../aliases/alpha", by_human=True)
         with self.assertRaises(AgentdmError):
             self.s.forget("../incarnations/" + inc)

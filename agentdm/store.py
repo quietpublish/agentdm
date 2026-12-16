@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from email.message import EmailMessage
 from functools import wraps
 from .host import process_start
+from . import handoff
 
 UNFOLDED = email.policy.default.clone(max_line_length=None)
 ALIAS_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
@@ -378,12 +379,49 @@ class Store:
         return rec
 
     @serialized
-    def wait_budget(self, inc, spend_s=None, total_s=600.0):
+    def waiting_for(self, inc):
+        """A dependency exists only while its original transport and target are still active."""
+        rec = self.incarnation(inc)
+        edge = rec.get("release_wait")
+        if (not edge or edge["until"] <= time.time() or not self.presence_alive(inc)
+                or self._alias_current(rec["alias"]) != inc):
+            return None
+        cid = edge["claim_id"]
+        if self.claim_status(cid)["state"] != "released":
+            return cid
+        return None
+
+    @serialized
+    def begin_release_wait(self, inc, claim_id, remaining):
+        """Publish the edge only if it would not close a live wait cycle."""
+        rec = self.check_incarnation(inc)
+        node, cid, chain, seen = inc, claim_id, [], set()
+        while cid and node not in seen:
+            seen.add(node)
+            _validate_claim_id(cid)
+            target = _read_json(self._p("claims", f"{cid}.json"))
+            status = self._claim_status(cid, target)
+            if status["state"] == "released":
+                break
+            chain.append({"waiter": self.incarnation(node)["alias"], "claim_id": cid,
+                          "holder": status["alias"]})
+            node = target["holder"]
+            if node == inc:
+                return chain
+            cid = self.waiting_for(node)
+        rec["release_wait"] = {"claim_id": claim_id, "until": time.time() + remaining}
+        _write_json(self._p("incarnations", f"{inc}.json"), rec)
+        return None
+
+    @serialized
+    def wait_budget(self, inc, spend_s=None, total_s=600.0, *, finish=False):
         """Cumulative waiting budget per incarnation, so repeated waits cannot become an endless loop."""
         rec = self.check_incarnation(inc)
         used = float(rec.get("wait_used_s") or 0.0)
-        if spend_s:
-            used += float(spend_s)
+        if finish:
+            rec.pop("release_wait", None)
+        if spend_s or finish:
+            used += float(spend_s or 0)
             rec["wait_used_s"] = used
             _write_json(self._p("incarnations", f"{inc}.json"), rec)
         return {"used_s": used, "remaining_s": max(0.0, total_s - used), "total_s": total_s}
@@ -815,9 +853,7 @@ class Store:
                               "paths": matches, "mine": mine, "request_to": contact})
         return conflicts
 
-    @serialized
-    def claim(self, inc, paths, branch=None, ttl_s=3600, *, if_clear=False):
-        rec = self.check_incarnation(inc)
+    def claim(self, inc, paths, branch=None, ttl_s=3600, *, if_clear=False, track_changes=False):
         _validate_paths(paths)
         if branch is not None and not isinstance(branch, str):
             raise AgentdmError("branch must be a string")
@@ -825,33 +861,62 @@ class Store:
             raise AgentdmError("ttl_s must be finite and positive")
         if not isinstance(if_clear, bool):
             raise AgentdmError("if_clear must be a boolean")
-        if if_clear:
-            # Keep the project lock through publication, even for direct Store callers.
-            conflicts = self.claim_conflicts(paths, viewer=inc)
-            if conflicts:
-                raise ClaimConflict(conflicts)
-        cid = uuid.uuid4().hex[:12]
-        _write_json(self._p("claims", f"{cid}.json"),
-                    {"id": cid, "holder": inc, "alias": rec["alias"], "paths": list(paths), "branch": branch,
-                     "since": _now(), "expires_at": time.time() + ttl_s, "released": None})
-        return cid
+        if not isinstance(track_changes, bool):
+            raise AgentdmError("track_changes must be a boolean")
+        extra = {}
+        if track_changes:
+            self.check_incarnation(inc)
+            scope = ["/".join(_path_parts(p)) or "." for p in paths]
+            extra["_git_start"] = handoff.observe(self.root, scope)
+        # Git runs outside the project lock. Recheck both ownership and conflicts before publishing.
+        with self.locked():
+            rec = self.check_incarnation(inc)
+            if if_clear:
+                conflicts = self.claim_conflicts(paths, viewer=inc)
+                if conflicts:
+                    raise ClaimConflict(conflicts)
+            cid = uuid.uuid4().hex[:12]
+            _write_json(self._p("claims", f"{cid}.json"),
+                        {"id": cid, "holder": inc, "alias": rec["alias"], "paths": list(paths), "branch": branch,
+                         "since": _now(), "expires_at": time.time() + ttl_s, "released": None, **extra})
+            return cid
 
-    @serialized
     def release(self, claim_id, *, by_incarnation=None, by_human=False):
         _validate_claim_id(claim_id)
-        c = _read_json(self._p("claims", f"{claim_id}.json"))
-        if not c:
-            raise AgentdmError("no such claim")
-        if by_human:
-            who = HUMAN
-        else:
-            self.check_incarnation(by_incarnation)
-            if c["holder"] != by_incarnation:
-                raise NotHolder("only the holder incarnation or a human may release a claim")
-            who = by_incarnation
-        c["released"] = {"by": who, "at": _now()}
-        c["expires_at"] = _claim_expiry(c)
-        _write_json(self._p("claims", f"{claim_id}.json"), c)
+        path = self._p("claims", f"{claim_id}.json")
+
+        def authorized():
+            c = _read_json(path)
+            if not isinstance(c, dict) or c.get("id") != claim_id or "released" not in c:
+                raise AgentdmError("no such claim")
+            if not by_human:
+                self.check_incarnation(by_incarnation)
+                if c["holder"] != by_incarnation:
+                    raise NotHolder("only the holder incarnation or a human may release a claim")
+            return c
+
+        with self.locked():
+            original = authorized()
+            if original["released"] is not None:
+                return
+        changes = None
+        if "_git_start" in original:
+            try:
+                _validate_paths(original.get("paths"))
+                scope = ["/".join(_path_parts(p)) or "." for p in original["paths"]]
+                changes = handoff.observe(self.root, scope, original["_git_start"])
+            except AgentdmError:
+                changes = {"status": "unavailable"}
+        with self.locked():
+            c = authorized()
+            if c["released"] is not None:
+                return
+            c["released"] = {"by": HUMAN if by_human else by_incarnation, "at": _now()}
+            c["expires_at"] = _claim_expiry(c)
+            if changes is not None:
+                c["changes"] = changes
+            c.pop("_git_start", None)
+            _write_json(path, c)
 
     def _claim_status(self, claim_id, c):
         """Use the same release receipt and liveness rules for listing and waiting."""
@@ -859,6 +924,7 @@ class Store:
             raise AgentdmError(f"missing or invalid claim {claim_id}")
         holder = c["holder"]
         alias = self.incarnation(holder)["alias"]
+        validate_alias(alias, allow_human=False)
         receipt = c["released"]
         if receipt is not None:
             if not isinstance(receipt, dict) or receipt.get("by") not in (holder, HUMAN):
@@ -873,7 +939,10 @@ class Store:
             state = "stale"
         else:
             state = "held"
-        return {"id": claim_id, "alias": alias, "state": state, "released": receipt}
+        result = {"id": claim_id, "alias": alias, "state": state, "released": receipt}
+        if state == "released" and "changes" in c:
+            result["changes"] = c["changes"]
+        return result
 
     @serialized
     def claim_status(self, claim_id):
@@ -891,6 +960,8 @@ class Store:
         for cid, c in self.records("claims"):
             status = self._claim_status(cid, c)
             c.update(status)
+            c.pop("_git_start", None)
+            c.pop("changes", None)  # file lists are available only on a targeted release wait
             c["expires_at"] = _claim_expiry(c)
             try:
                 _validate_paths(c.get("paths"))

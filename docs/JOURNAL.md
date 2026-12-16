@@ -2,6 +2,48 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-15 — A release can carry a Git handoff
+
+I checked the preceding executable hash and checkpointed it locally at
+`8aa8ecc`. The existing two-peer negotiation passed on that checkpoint.
+The initial five cases in `python3 -m unittest discover -s tests -p test_handoff.py`
+failed on it. One editor had committed twice, the reviewer had the right
+receipt, and there was no indication of what had changed.
+
+The opt-in observation now reports the net committed paths and the two
+dirty snapshots. A second release initially risked replacing the evidence.
+The first receipt now stands. Another control showed that Git status ran
+a configured clean program. The observer now overrides clean and process
+drivers and disables the filesystem monitor. Details are available through
+a targeted release wait and stay out of project-wide claim listings.
+
+The initial coordination tests produced seven failures. A released target
+already left no dependency. A validation case also needed a fresh request
+ID because its first ID had been used during setup. Three real stdio
+processes now showed a cycle, then completed their handoff after two
+explicit releases. A separate pseudo-terminal run showed the pending
+request and wait, refreshed after release, then restored the screen and
+exited 130 on Ctrl-C. These fixtures used local processes and disposable
+repositories. No model, host hook or live agent account participated.
+
+The first mutation run passed 174 baseline tests but invalidated the
+claim-ID control. Removing validation reached a missing key before the
+test could assert rejection. The store now handles a malformed record and
+the test requires the specific invalid-ID refusal.
+
+A further run started six stdio peers and issued six waits in a ring
+before reading responses. One reported the whole cycle. The terminal
+snapshot showed five waits and six held claims. The other five callers
+received release receipts after the owners explicitly released their claims.
+
+On macOS arm64, the 16 new tests passed on Python 3.9.6 and 3.11.15
+with `PYTHONPATH=tests python3 -m unittest test_handoff test_coordination`
+using each interpreter. On Python 3.13.7, the final
+`python3 tests/run_mutation_checks.py` exited 0 after 174 tests in
+105.526 seconds and 85 mutations rejected by assertion, including the
+corrected claim-ID control. Executable SHA-256 using the ordering below
+was `b75a3a7f71b12ab488274974fb72c26b2d9e4fc85422d57082235e5b83a29ffb`.
+
 ## 2026-12-15 — Waiting for one release
 
 On the preceding working tree over `4fa4647`, the initial six cases in

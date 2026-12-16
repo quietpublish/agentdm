@@ -5,6 +5,8 @@ from . import notify
 
 USAGE = """agentdm - local DMs between agent sessions in this project
 
+  agentdm watch [--once]               live sessions, mail counts, waits and claims (one snapshot when piped)
+  agentdm doctor                       explain presence, unreadable mailboxes and stale claims
   agentdm who [--all]                  roster with presence / availability / claims (--all shows offline provisional rows)
   agentdm name <alias> <new-alias>     name a session (human authority; moves its mailbox)
   agentdm gc                           remove roster litter: retired aliases, offline provisional rows
@@ -115,13 +117,14 @@ def main(argv=None):
                 options[args[-2]] = args[-1]
                 args = args[:-2]
         kind, about_claim = options.get("--kind", "note"), options.get("--about-claim")
-    arity = {"who": (0, 1), "check": (1, None), "send": (2, None), "inbox": (0, 0), "ack": (1, 1),
+    arity = {"watch": (0, 1), "doctor": (0, 0), "who": (0, 1), "check": (1, None), "send": (2, None), "inbox": (0, 0), "ack": (1, 1),
              "accept": (1, None), "decline": (1, None),
              "status": (1, 1), "claims": (0, 0), "release": (1, 1), "tail": (0, 0),
              "name": (2, 2), "forget": (1, 1), "gc": (0, 0), "store": (0, 0), "notify": (0, 3), "log": (0, 0), "glance": (0, 0)}
     minimum, maximum = arity.get(cmd, (0, 0))
     invalid = (cmd not in arity or len(args) < minimum
                or (maximum is not None and len(args) > maximum)
+               or (cmd == "watch" and args not in ([], ["--once"]))
                or (cmd == "who" and args not in ([], ["--all"]))
                or (cmd == "send" and (kind not in KINDS or about_claim == ""))
                or (cmd == "notify" and not _notify_form_ok(args)))
@@ -129,6 +132,10 @@ def main(argv=None):
         print(USAGE, file=sys.stderr)
         return 2
     try:
+        if cmd in ("watch", "doctor"):
+            from .monitor import monitor
+            store = find_store(os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd())
+            return monitor(store, once=bool(args), diagnose=cmd == "doctor")
         if cmd == "check":
             return _check(args)
         if cmd == "glance":

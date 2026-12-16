@@ -59,7 +59,14 @@ agent can call `wait` with the conflicting `claim_id`. Once the holder
 releases it, the second agent reviews the changes and retries the checked
 claim. If two agents retry simultaneously, only one can claim the overlap.
 
-For a quick look from your terminal, run `agentdm check docs/guide.md README.md`.
+If the holder opted in with `track_changes=true`, the release result includes
+a [Git handoff](docs/USAGE.md#capture-a-git-handoff) for the claimed paths.
+It shows which files changed between commits and which were dirty at either
+end. A returning agent can ask `whoami` for a [briefing](docs/USAGE.md#resume-a-session).
+
+From your terminal, run `agentdm watch` to see open claims, pending requests
+and live waits. Use `agentdm doctor` to investigate an offline peer or a stale
+claim, or `agentdm check docs/guide.md README.md` to check specific paths.
 See [Coordinating an edit](docs/USAGE.md#coordinating-an-edit) for the
 handoff and a short convention you can give both agents.
 

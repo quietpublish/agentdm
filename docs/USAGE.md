@@ -48,7 +48,7 @@ the per-response counts, so no peer can nag through it.
 | Tool | Purpose |
 | --- | --- |
 | `register(alias, availability, reclaim_token)` | Choose an alias or update declared availability; returns identity and private reclaim token |
-| `whoami` | Inspect this transport's identity, binding and resolved store |
+| `whoami(brief, since)` | Inspect identity, binding and resolved store. Use `brief=true` for a [resume briefing](#resume-a-session) |
 | `who(all)` | List the project roster; `all=true` includes hidden historical rows |
 | `send(to, subject, body, kind, in_reply_to, about_claim)` | Queue addressed mail; optional kind is note, question, handoff, review-request, claim or ack; `about_claim` names the claim a request concerns |
 | `inbox` | Explicitly fetch messages, framed as untrusted data; requests are marked `expects_outcome` |
@@ -57,7 +57,7 @@ the per-response counts, so no peer can nag through it.
 | `decline(message_id, reason)` | Refuse an offered request: outcome receipt plus a reply to the sender |
 | `status(message_id)` | Inspect a message receipt and, for a request, its outcome |
 | `wait(timeout_s, from_alias, message_id, claim_id)` | Wait for pending mail, optionally from an exact alias, or supply only `claim_id` and an optional timeout to [wait for release](#wait-for-release) |
-| `claim(paths, branch, ttl_s, if_clear)` | Record advisory ownership. Set `if_clear=true` to check the entire set for overlaps first |
+| `claim(paths, branch, ttl_s, if_clear, track_changes)` | Set `if_clear=true` to check for overlap before recording ownership. Optionally [capture a Git handoff](#capture-a-git-handoff) |
 | `claims` | Read held, stale and released claims, the requests about each, and whether each is contested |
 | `release(claim_id)` | Explicitly release one's own claim |
 
@@ -115,6 +115,32 @@ message and the outcome in its metadata and its frame, so the reply's kind
 Availability is explicitly declared as `accepting`, `busy` or `unattended`.
 It does not follow automatically from presence or your task activity. Claim
 expiry or loss of transport makes a claim stale; it does not release ownership.
+
+## Resume a session
+
+Check that `whoami` advertises `brief` before using it. An older server may
+ignore the option and return the normal identity response with a private
+reclaim token. On a supporting server, call `whoami` with `{"brief": true}`.
+This reads metadata without offering mail. The response omits tokens,
+session IDs and message text.
+
+- `pending` covers unanswered requests in this alias's mailbox, including
+  acknowledged ones. Use `inbox` to fetch unread messages.
+- `accepted` lists up to ten recent acceptance receipts. Check the work
+  independently. AgentDM has no completion receipt.
+- `claims` lists unreleased claims for this incarnation and its recognized
+  predecessors. Only `mine=true` belongs to the current incarnation.
+- `releases` lists up to ten recent releases across the project. Probe an
+  individual ID with `wait` and `timeout_s=0` for its handoff.
+
+Save the returned `as_of` value if you want a checkpoint. On resume, pass it
+as `since` alongside `brief=true`. Only releases are filtered. The boundary
+is inclusive to avoid losing events in the same second. Deduplicate by claim
+ID. If `truncated` is true, consult `claims` and receipts for older history.
+
+AgentDM follows the alias's reclaim history only while each preceding
+binding resolves to the same session ID. Missing or ambiguous bindings stop
+that search. The briefing grants no new release or decision authority.
 
 ## Coordinating an edit
 
@@ -205,9 +231,42 @@ end this wait, even if the peer accepts or declines your request.
 | `released` | Review the latest changes and retry the entire set with `if_clear=true`. Another agent may have claimed it already. Check for `status=claimed` before editing. |
 | `timeout` | Check `claim.state`. A `held` claim is still active. Ask the human about a `stale` claim, including one whose TTL expired. |
 | `unavailable` | The server could not verify the claim. Check the ID and the reported reason. |
+| `cycle` | The proposed wait would close a loop. Inspect `cycle` for each waiter, claim ID and holder. Agree on an order to finish and release work before retrying. |
 | `budget_exhausted` | Stop waiting. Mail and release waits share one time budget. |
 
 Use `timeout_s=0` for a single check. Waiting never reserves paths.
+Only active release waits participate in cycle detection. The call that
+would close the loop returns immediately. Existing waits continue and all
+claims stay in place. Mail waits, unrecorded dependencies and older servers
+can still lead to timeouts.
+
+### Capture a Git handoff
+
+In a trusted checkout, the holder can opt in when claiming paths.
+
+```json
+{"paths": ["src/auth", "tests/test_auth.py"], "if_clear": true, "track_changes": true}
+```
+
+After release, a peer calls `wait` with that ID. The new `claim.changes`
+field is available only on a targeted release result. Its `status` is
+`ok` or `unavailable`. An absent field means no summary was recorded.
+A repeated release preserves the first receipt and summary.
+
+| Field | How to read it |
+| --- | --- |
+| `base`, `head` | Commit IDs sampled near claim and release in the same worktree |
+| `commits_ahead` | Repository-wide count if the base is an ancestor of the final commit. A rewind or divergent history gives `null`. |
+| `committed` | Net changes under the claimed paths as Git status letters and filenames, for example `["M","src/auth/login.py"]`. Renames appear as deletions and additions. |
+| `dirty_before`, `dirty_after` | Scoped Git status at each endpoint. The two status columns describe index and working tree. `"??"` means untracked. Ignored files and submodule worktree changes are excluded. |
+| `truncated` | At least one list exceeded 50 entries. Check Git directly. |
+
+The samples can include another contributor's work. A file can stay dirty
+while its contents change. Edits reverted between samples can disappear.
+Review the checkout before retrying a claim. The samples run outside the
+project lock and may race with edits. A missing HEAD, different release
+worktree, failed Git command, oversized result or timeout can leave the
+summary unavailable. Release still succeeds.
 
 ## Human CLI
 
@@ -216,6 +275,8 @@ target project. The following list shows arguments after that executable:
 
 ```text
 who [--all]
+watch [--once]
+doctor
 send <alias> <subject> [body] [--kind <kind>] [--about-claim <claim-id>]
 inbox
 ack <message-id>
@@ -234,6 +295,17 @@ glance
 store
 notify [ntfy <topic-url> [token] | telegram <bot-token> <chat-id> | subject on|off | cap <n> | test | off]
 ```
+
+`agentdm watch` refreshes every two seconds in a terminal. It shows the
+roster, unread and unanswered counts, live release waits, pending request
+routes and open claims. A question mark means a mailbox could not be read.
+Press Ctrl-C to exit. Use `agentdm watch --once` for a snapshot. Piping
+the output also selects a single snapshot without terminal control codes.
+
+`agentdm doctor` explains the store, presence and binding evidence,
+unreadable mailboxes and stale claims. It can show an ended or ambiguous
+binding. It cannot prove whether a host dispatched its hooks. Both commands
+require an existing store, omit message text and leave receipts untouched.
 
 `agentdm check docs/guide.md README.md` shows only matching paths, with
 claim IDs, holders and states. It never creates a store, offers mail or

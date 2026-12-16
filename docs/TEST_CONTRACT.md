@@ -134,6 +134,24 @@ servers against one project and inspect the receipts after each handoff.
 | Malformed or mixed selectors | A caller requests a wait | The server refuses before spending budget. |
 | An active release wait | The caller pings, tries a nested wait and registration, then cancels | Ping works, both operations are refused, and the original incarnation pays from the shared budget. |
 
+## Handoffs and coordination views
+
+[Git handoff tests](../tests/test_handoff.py) use real commits, changed
+working trees, a linked checkout and stdio peers.
+[Coordination tests](../tests/test_coordination.py) cover cycle detection,
+the read-only CLI and explicit resume briefings.
+
+| Given | When | Then |
+| --- | --- | --- |
+| A tracked claim with pre-existing edits | The holder negotiates, commits twice and releases | The targeted wait reports scoped net filenames, endpoint dirt and two commits. A second release preserves the first observation. |
+| Wildcards, newline names or a rewind | A peer reads the result | Paths stay literal, records stay separate and a rewind has no forward count. |
+| An unborn HEAD or a release in another worktree | The claim is released | The receipt survives. The Git summary is unavailable. |
+| A configured clean program or more than 50 dirty paths | Status is sampled | The program never runs. Long lists are capped and marked truncated. |
+| Three live sessions | A new wait closes a cycle | That wait returns the ordered chain and all claims stay held. Explicit releases allow the other waits to finish. |
+| An active wait | The caller cancels, dies or the target is released | No remaining dependency appears for that wait. |
+| A queued request, control characters in paths or damaged mail | A human runs watch or doctor | The views escape paths, omit peer text, preserve receipts and distinguish unknown counts from zero. A missing store stays absent. |
+| A session reconnects with a prior checkpoint | It requests a briefing | Pending work, prior acceptances and new releases are visible without tokens or ownership transfer. Reusing only the alias cannot inherit the acceptance history. |
+
 ## Red / green / negative controls
 
 New missing behavior must fail against the unchanged implementation before repair.

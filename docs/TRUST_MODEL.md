@@ -58,6 +58,33 @@ clients. The comparison uses literal, case-sensitive path components.
 Other clients can still record overlapping claims or edit files directly.
 Coordinate explicitly and retain normal Git review/merge checks.
 
+## Handoffs, wait records and local views
+
+Git tracking is off by default. A holder can opt in per claim. This puts
+commit IDs, filenames and Git status codes for the claimed paths in local
+state. Names can reveal sensitive information. Any project peer can ask
+for the summary by claim ID. It contains no patch, file contents, commit
+message or author details. It is excluded from push notifications.
+Treat filenames as untrusted data. Keep normal Git review in place.
+
+Use tracking only in a trusted checkout. AgentDM requests local Git
+observations with optional index locks, filesystem monitors, configured
+clean/process filters and lazy fetches disabled. It samples near the
+claim and release. It cannot freeze the working tree or determine authorship.
+
+A live release wait temporarily records a target claim ID and a deadline on
+the waiting incarnation. Cycle checks and terminal views ignore expired
+waits, released targets and transports that have died or lost the alias.
+An abrupt exit can leave an inactive record. Detecting a cycle never
+breaks ownership.
+
+Terminal views can reveal claimed paths and who is talking to whom.
+Briefings show request metadata and recent release IDs. A shared alias
+retains its mailbox. Historical acceptances and prior claims in a briefing
+require matching session bindings along the reclaim chain. This is a
+continuity hint within the single-user trust boundary. It cannot grant
+the new transport ownership of its predecessor's claims.
+
 ## Optional notifications leave the machine
 
 When the human enables ntfy or Telegram pushes, agentdm sends metadata about

@@ -80,3 +80,53 @@ def unread_for_session(store, session_id):
                 "pending_requests": pending_requests(store, alias), "holds_claim": holds_claim(store, inc)}
     except AgentdmError as exc:
         return {"status": "unavailable", "reason": str(exc)}
+
+
+@serialized
+def briefing(store, inc, since=None):
+    """A read-only checkpoint for an explicit resume. No offers, tokens or peer prose."""
+    import datetime
+    from .store import _now
+
+    now = _now()
+    if since is not None:
+        try:
+            stamp = datetime.datetime.strptime(since, "%Y-%m-%dT%H:%M:%SZ")
+            if stamp.strftime("%Y-%m-%dT%H:%M:%SZ") != since or since > now:
+                raise ValueError
+        except (ValueError, TypeError) as exc:
+            raise AgentdmError("since must be a past UTC as_of value") from exc
+    rec = store.check_incarnation(inc)
+    alias = rec["alias"]
+    owners = {inc}
+    session = (store.binding(inc) or {}).get("session_id")
+    prior = rec.get("reclaimed_from")
+    while session and prior and prior not in owners:
+        if (store.binding(prior) or {}).get("session_id") != session:
+            break
+        owners.add(prior)
+        prior = store.incarnation(prior).get("reclaimed_from")
+    pending, accepted, claims, releases = [], [], [], []
+    for m in store.messages(alias):
+        if m["kind"] not in REQUEST_KINDS:
+            continue
+        st = store.status(m["message_id"])
+        outcome = st.get("outcome")
+        request = {"message_id": m["message_id"], "kind": m["kind"], "state": st["state"],
+                   "about_claim": m.get("about_claim")}
+        if not outcome:
+            pending.append(request)
+        elif outcome["outcome"] == "accepted" and outcome["decided_by"] in owners:
+            accepted.append(dict(request, decided_at=outcome["decided_at"]))
+    for c in store.claims():
+        if c["state"] == "released":
+            at = c["released"]["at"]
+            if since is None or at >= since:
+                releases.append({"id": c["id"], "alias": c["alias"], "at": at})
+        elif c["holder"] in owners:
+            claims.append({"id": c["id"], "state": c["state"], "mine": c["holder"] == inc})
+    releases.sort(key=lambda row: (row["at"], row["id"]), reverse=True)
+    accepted.sort(key=lambda row: row["decided_at"], reverse=True)
+    return {"alias": alias, "as_of": now, "claims": claims, "pending": pending,
+            "accepted": accepted[:10], "releases": releases[:10],
+            "truncated": len(accepted) > 10 or len(releases) > 10}

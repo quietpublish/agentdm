@@ -19,6 +19,21 @@ kinds as declared intent, an `accepted`/`declined` outcome receipt separate from
 `ack`, and an opt-in, metadata-only human pager over ntfy or Telegram. The pager
 is the one outbound network path and is off unless the human enables it.
 
+### 2026-12-15 coordination update
+
+The local prototype now supports checked claims, release waits, cycle
+detection and opt-in Git handoffs. An explicit briefing helps an agent
+resume work. The human can monitor sessions with a read-only terminal
+report and inspect binding problems with `doctor`. The report has no
+interactive controls and ends when its foreground process exits.
+
+The next live exercise should use a disposable project. Have two authorized
+hosts negotiate an overlapping edit and check the receipt against Git.
+Record whether the reviewer sees pre-existing changes and retries its
+checked claim after release. Verify cancellation and session recovery
+without the operator relaying messages. Local stdio fixtures cover the
+protocol. Host behavior still needs independent observation.
+
 ## Next: earn the release evidence
 
 - Complete the two-step hook pilot after the real unattended launch-path checks.
