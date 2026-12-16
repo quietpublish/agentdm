@@ -25,6 +25,7 @@ names and path placeholders. Known limitations belong here, not only in a journa
 - [Contributing](../CONTRIBUTING.md): TDD workflow and verification commands.
 - [Executable test contract](TEST_CONTRACT.md): Given/When/Then scenarios.
 - [Acceptance trial](ACCEPTANCE_TRIAL.md): operator-owned live evidence protocol.
+- [Darker documentation session 2026-12-16](WORKING_SESSION_2026_12_16.md) records a direct handoff and why the planned conflict did not occur.
 - [Three live agents 2026-12-16](THREE_AGENT_TRIAL_2026_12_16.md) records a wait cycle, an interrupted participant and two completed handoffs.
 - [Live recovery 2026-12-16](ACCEPTANCE_TRIAL_2026_12_16.md) records Codex binding, Claude cancellation and resume, and the two stale-claim refusals.
 - [Live handoff 2026-12-15](ACCEPTANCE_TRIAL_2026_12_15.md) records a checked claim conflict, release wait and Git handoff between Claude Code and Codex.

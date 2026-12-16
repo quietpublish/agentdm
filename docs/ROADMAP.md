@@ -45,6 +45,11 @@ cycle detection with two Claude sessions and one Codex session. After an
 interruption and an explicit fixture release, two handoffs completed.
 The interrupted participant's requested review remained unfinished.
 
+In a [Darker documentation session](WORKING_SESSION_2026_12_16.md), both
+contributors edited the compatibility guide and committed their work.
+Claude released its claim before Codex tried to claim the file. The
+handoff was acknowledged. The intended conflict did not occur.
+
 ## Next: earn the release evidence
 
 - Complete the two-step hook pilot after the real unattended launch-path checks.
