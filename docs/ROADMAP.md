@@ -27,12 +27,11 @@ resume work. The human can monitor sessions with a read-only terminal
 report and inspect binding problems with `doctor`. The report has no
 interactive controls and ends when its foreground process exits.
 
-The next live exercise should use a disposable project. Have two authorized
-hosts negotiate an overlapping edit and check the receipt against Git.
-Record whether the reviewer sees pre-existing changes and retries its
-checked claim after release. Verify cancellation and session recovery
-without the operator relaying messages. Local stdio fixtures cover the
-protocol. Host behavior still needs independent observation.
+The [live Claude Code and Codex handoff](ACCEPTANCE_TRIAL_2026_12_15.md)
+verified a negotiated conflict, release receipt, Git summary and checked
+retry in a disposable project. Codex exec had a live transport without a
+session binding. The next live exercise should check pre-existing edits,
+cancellation and session recovery without the operator relaying messages.
 
 ## Next: earn the release evidence
 
