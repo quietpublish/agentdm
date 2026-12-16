@@ -40,6 +40,11 @@ Codex thread binding, Claude cancellation and resume, stale ownership
 and preservation of an existing edit. It used an explicit human CLI
 release inside a disposable project. The working-day gate remains open.
 
+The [three-agent trial](THREE_AGENT_TRIAL_2026_12_16.md) then verified
+cycle detection with two Claude sessions and one Codex session. After an
+interruption and an explicit fixture release, two handoffs completed.
+The interrupted participant's requested review remained unfinished.
+
 ## Next: earn the release evidence
 
 - Complete the two-step hook pilot after the real unattended launch-path checks.
