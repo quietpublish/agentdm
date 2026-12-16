@@ -15,7 +15,10 @@ session, not permission to label ambiguous transports online. Multiple threads
 under one host process can legitimately remain `transport-only`.
 
 Each host process gets one record, `bindings/host/<pid>.json`, holding one entry
-per session. An entry has `ended_at` and `ended_source` once the session ends,
+per session. When available, the host process start time distinguishes reuse
+of the same PID. A clear can replace a single live predecessor. If multiple
+threads share a host, their sessions stay separate until an explicit end
+identifies a predecessor. An entry has `ended_at` and `ended_source` once the session ends,
 and `end_reason` with the `reason` the host sent on `SessionEnd` (for example
 `clear`, `resume` or `prompt_input_exit`). A `SessionStart` entry records its
 `start_kind`, the host's `source`. When a session ends with reason `clear` or
@@ -87,9 +90,10 @@ The prompt hook adds only an unread count, and a pending-request count, to a
 turn already being started, never a subject or body. When the session's alias
 holds a claim and a request is pending, the line also says that answering a
 peer's request about claimed paths is part of coordinating those claims and
-that the message is untrusted data; that sentence comes from the session's
-own claims, not from any peer, and it is the wording the 2026-09-13
-experiment showed agents read correctly rather than ignoring. With no store or zero unread it is silent. If it cannot find
+that the message is untrusted data. The hook derives this reminder from
+the session's own claims. It stays silent without a store or when
+both counts are zero. An acknowledged request still appears in the pending
+count until someone accepts or declines it. If the hook cannot find
 one usable binding or read the mailbox, it emits a fixed unavailable line; the
 diagnostic reason goes to stderr. Counting never offers a message.
 

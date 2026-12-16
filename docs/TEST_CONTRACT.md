@@ -6,7 +6,8 @@ projects. They never call a model or change installed host configuration.
 
 Run `python3 -m unittest discover -s tests -p 'test*.py' -v`.
 Run the new slice alone with `python3 -m unittest discover -s tests -p test_acceptance.py -v`.
-Run thirty-six deliberate regressions with `python3 tests/run_mutation_checks.py`.
+Run the cross-feature cases with `python3 -m unittest discover -s tests -p test_hardening.py -v`.
+Run the full test baseline and deliberate regressions with `python3 tests/run_mutation_checks.py`.
 
 ## Given / When / Then
 
@@ -85,6 +86,54 @@ The existing suite retains these complementary lifecycle contracts:
 
 T15 additionally pins the tool registry that darker's explicit deny list consumes.
 
+## Cross-feature checks
+
+[Audit regression tests](../tests/test_hardening.py) exercise the following combinations.
+
+| Given | When | Then |
+| --- | --- | --- |
+| A live claimant and offered request | Both aliases move and GC runs | The lock, binding, claim, ack and reply follow the original incarnations |
+| Two simultaneous registrations or decisions | Both writers compete | Owners receive distinct names and only one decision sends a reply |
+| A missing sender or delivery failure | A recipient decides | The outcome stands without a confirmed reply |
+| A sender reconnects and reclaims its alias | The recipient answers an earlier request | The new incarnation receives no reply |
+| A mailbox directory alongside files and symlinks | The CLI reads the log or the store lists requests by claim | Each real mailbox contributes once |
+| An optional decision note or reason | The client sends null, false, a number or an array | Only null behaves like an omitted field |
+| A family override or runtime arguments | A host starts | Family names start with a letter or digit and preloads do not identify the host |
+| A message ID longer than 200 characters | A client requests a wait | Validation fails before polling or charging the budget |
+| A message moving to cur during a scan | Counts, claims or log read it | Each view includes it once |
+| Invalid identifiers, claims or nonfinite input | A caller requests a mutation | Other records and state stay intact |
+| Broken push settings or a rejected HTTP request | A send, decision or test runs | Receipts survive and diagnostics omit tokens |
+| A reused host PID or multiple host threads | Sessions clear or end | The binding respects the host lifetime and sibling sessions |
+| A pending request or failed hook log | A real hook runs | Metadata stays bounded and logging cannot block the host |
+
+## Checked claims
+
+[Claim check tests](../tests/test_claim_check.py) use independent stdio
+servers and the human CLI in disposable repositories.
+
+| Given | When | Then |
+| --- | --- | --- |
+| Two sessions with intersecting path sets | Both call `claim` with `if_clear=true` before either reads its result | One entire set lands and the other returns the winner's claim ID |
+| A renamed holder on another branch | The holder accepts a request and later releases | The check reports the current alias and succeeds only after release |
+| A stale or superseded owner | Another session reuses the alias | The claim still counts and no contact is suggested |
+| A retried claim or a parent directory | Paths include relative components and similar names | Components define overlap, including one's own current claim |
+| An old client or a malformed guard | The client omits the option or sends a nonboolean | Omission keeps advisory behavior and invalid values fail without writing |
+| A read-only terminal check | Paths overlap, are clear or cannot be compared | Exit 1, 0 or 2 respectively, without changing store files or offering mail |
+
+## Wait for release
+
+[Release wait tests](../tests/test_wait_release.py) exercise two stdio
+servers against one project and inspect the receipts after each handoff.
+
+| Given | When | Then |
+| --- | --- | --- |
+| An accepted request with its reply queued | The holder releases another claim, renames and releases the named claim | Only the named release ends the wait. The receipt shows the current alias, mail stays queued and a separate retry records the claim. |
+| An offline holder or an expired TTL | A caller waits on the stale claim | Timeout reports stale. A human release via the CLI satisfies the wait. |
+| Another claim on the same paths | A caller probes the earlier release | The receipt is available and the checked retry still conflicts. |
+| A missing or damaged record | A caller waits by ID | The named record fails as unavailable. Damage to an unrelated record leaves the probe usable. |
+| Malformed or mixed selectors | A caller requests a wait | The server refuses before spending budget. |
+| An active release wait | The caller pings, tries a nested wait and registration, then cancels | Ping works, both operations are refused, and the original incarnation pays from the shared budget. |
+
 ## Red / green / negative controls
 
 New missing behavior must fail against the unchanged implementation before repair.
@@ -101,9 +150,9 @@ decoder raises `RecursionError` (about 2,000 on 3.9/3.11, 32,000 on 3.13,
 turn the scenario vacuous and let the recursion mutation survive.
 
 The outcome receipt is owned by the store beside offers and acks: it requires a
-prior offer to the same alias and incarnation, a request kind, and no earlier
-outcome, and it queues its reply through the ordinary send path so no second
-delivery mechanism exists. The notifier owns nothing about mail state: it reads
+prior offer to the same incarnation (or human), a request kind and no earlier
+outcome. It records the decision before attempting a reply through the
+ordinary send path. The notifier owns nothing about mail state: it reads
 the human's setting, decides whether an event is wanted, renders metadata only,
 and pushes on a daemon thread from the server or inline from the short-lived
 CLI. Loopback HTTP sinks stand in for ntfy and Telegram; no test reaches the

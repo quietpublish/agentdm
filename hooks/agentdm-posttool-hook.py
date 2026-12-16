@@ -8,7 +8,7 @@ Always exits 0: on Codex a nonzero exit blocks, on Claude exit 2 feeds stderr to
 error here must never become a message. Silent under the unattended markers and where no store exists.
 Set AGENTDM_HOOK_LOG to a path to append one JSON line per invocation (experiment instrumentation).
 """
-import json, os, sys, time
+import hashlib, json, os, sys, time
 
 UNATTENDED_MARKERS = ("DARKER_HEADLESS", "AGENTDM_DISABLE")
 
@@ -36,21 +36,23 @@ def main():
         store = find_store(data.get("cwd") or os.getcwd())
         if store is None:
             return 0
-        r = unread_for_session(store, session)
-        rec.update(status=r["status"], unread=r.get("unread"), reason=r.get("reason"))
-        if r["status"] != "ok":
-            return 0                                   # unavailable: say nothing mid-turn; the prompt hook owns that line
-        os.makedirs(store._p("nudges"), exist_ok=True)
-        state_path = store._p("nudges", f"{session}.json")
-        last = (_read_json(state_path) or {}).get("last_emitted", 0)
-        unread = r["unread"]
-        if unread == 0:
-            if last:
-                _write_json(state_path, {"last_emitted": 0})     # mailbox drained: the next arrival may speak again
-            return 0
-        if unread <= last:
-            return 0
-        _write_json(state_path, {"last_emitted": unread})
+        with store.locked():
+            r = unread_for_session(store, session)
+            rec.update(status=r["status"], unread=r.get("unread"), reason=r.get("reason"))
+            if r["status"] != "ok":
+                return 0                                   # unavailable: say nothing mid-turn; the prompt hook owns that line
+            os.makedirs(store._p("nudges"), mode=0o700, exist_ok=True)
+            os.chmod(store._p("nudges"), 0o700)
+            state_path = store._p("nudges", hashlib.sha256(str(session).encode()).hexdigest() + ".json")
+            last = (_read_json(state_path) or {}).get("last_emitted", 0)
+            unread = r["unread"]
+            if unread == 0:
+                if last:
+                    _write_json(state_path, {"last_emitted": 0})     # mailbox drained: the next arrival may speak again
+                return 0
+            if unread <= last:
+                return 0
+            _write_json(state_path, {"last_emitted": unread})
         rec["emitted"] = True
         if os.environ.get("AGENTDM_HOOK_WORDING") == "claims":          # experiment arm 3 (2026-09-13)
             text = (f"agentdm: {unread} unread message(s) for {r['alias']}. If a peer's request concerns paths you "
@@ -65,7 +67,10 @@ def main():
         rec["error"] = f"{type(exc).__name__}: {exc}"
         sys.stderr.write(f"agentdm-posttool-hook: {exc}\n")
     finally:
-        _log(rec)
+        try:
+            _log(rec)
+        except Exception:
+            pass  # instrumentation must never block the host
     return 0
 
 

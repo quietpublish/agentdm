@@ -220,7 +220,7 @@ class ContestedClaimAcceptance(AcceptanceCase):
         beta = self.peer("beta", "beta-session")
         beta.call(2, "claim", paths=["docs/x.md"], ttl_s=600)
         claim = StdioPeer.payload(beta.response(2))["claim_id"]
-        alpha.call(2, "send", to="beta", subject="PRIVATE_SUBJECT", body="PRIVATE_BODY", kind="claim", about_claim="nope")
+        alpha.call(2, "send", to="beta", subject="PRIVATE_SUBJECT", body="PRIVATE_BODY", kind="claim", about_claim="000000000000")
         self.assertTrue(alpha.response(2)["result"].get("isError"), "unknown claim id must be refused")
         alpha.call(3, "send", to="beta", subject="PRIVATE_SUBJECT", body="PRIVATE_BODY", kind="claim", about_claim=claim)
         mid = StdioPeer.payload(alpha.response(3))["message_id"]

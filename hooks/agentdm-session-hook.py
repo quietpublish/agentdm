@@ -7,29 +7,10 @@ host. The breadcrumb is keyed by the pid of the nearest host-like ancestor (clau
 cursor-agent), falling back to the immediate parent, so the MCP server, whose parent is the host
 process, can match it. Ends carry the ending session's id and end nothing else (DM-04).
 """
-import json, os, subprocess, sys
+import json, os, sys
 
-HOSTS = ("claude", "codex", "gemini", "cursor-agent")
-
-
-def _ps(pid, col):
-    try:
-        return subprocess.run(["ps", "-o", f"{col}=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
-    except Exception:
-        return ""
-
-
-def host_like(pid):
-    """Match on argv[0] only (plus node-hosted CLIs by script path), never on a substring of the whole
-    command line: a shell whose argv contains the word "gemini" is not a host."""
-    cmd = _ps(pid, "command")
-    if not cmd:
-        return False
-    toks = cmd.split()
-    argv0 = os.path.basename(toks[0])
-    if argv0 in HOSTS:
-        return True
-    return argv0 in ("node", "bun") and any(t.endswith(("gemini.js", "/gemini", "cursor-agent")) for t in toks[1:3])
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from agentdm.host import ps, host_family
 
 
 def host_pid(limit=4):
@@ -37,10 +18,10 @@ def host_pid(limit=4):
     for _ in range(limit):
         if pid <= 1:
             break
-        if host_like(pid):
+        if host_family(pid):
             return pid
         try:
-            pid = int(_ps(pid, "ppid") or 0)
+            pid = int(ps(pid, "ppid") or 0)
         except ValueError:
             break
     return first                                   # unknown ancestry: the immediate parent only, never four
@@ -60,7 +41,6 @@ def main():
         cwd = data.get("cwd") or os.getcwd()
         if not session:
             return 0
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
         from agentdm.store import resolve_store
         store = resolve_store(cwd)
         store.host_bind(host_pid(), session, source=f"hook:{event}:{source}".rstrip(":"),

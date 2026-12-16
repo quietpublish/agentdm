@@ -43,25 +43,35 @@ root and project. Linked worktrees share it; separately cloned repositories do
 not. State is not stored under the source checkout or `.git`.
 
 Messages use Maildir. Separate records own offered/acknowledged state; Maildir
-flags do not. Renaming, deleting or syncing state files by hand can invalidate
+flags do not. A local advisory lock serializes project operations across
+cooperating processes. A crash between file updates can still leave an
+incomplete rename or an outcome without a confirmed reply. Renaming, deleting or syncing state files by hand can invalidate
 receipts. Inspect the exact resolved store before backup or cleanup, and keep
 it out of repository archives and issue attachments.
 
 A held process lock witnesses transport liveness, not a model's availability
 or the user's session. Session binding must be independently usable. Expiry,
 disconnect or ambiguity must not be promoted to ownership transfer. Advisory
-claims do not lock files, prevent conflicting edits or resolve path overlap for
-you. Coordinate explicitly and retain normal Git review/merge checks.
+claims do not lock files or prevent conflicting edits. With `if_clear=true`,
+AgentDM serializes the overlap check and claim creation for cooperating
+clients. The comparison uses literal, case-sensitive path components.
+Other clients can still record overlapping claims or edit files directly.
+Coordinate explicitly and retain normal Git review/merge checks.
 
 ## Optional notifications leave the machine
 
 When the human enables ntfy or Telegram pushes, agentdm sends metadata about
 some messages to that third party: project directory name, sender alias,
-recipient alias, kind, outcome, and the subject only if explicitly enabled.
+recipient alias, kind, outcome, short message ID, recipient's held claim IDs,
+and the subject only if explicitly enabled.
 Bodies, reasons and notes are never sent. A push is not a receipt: it says a
 message was queued, not that anyone fetched, acknowledged or acted on it. The
 endpoint, token and setting file are readable by any program running as your
-OS user. Do not enable pushes if the subject line or the fact of coordination
+OS user. New settings files are private from creation. The CLI hides token
+fields, but displays the ntfy topic URL. Keep credentials out of URLs and
+use `--token-stdin` to keep tokens out of command arguments. If an old
+diagnostic log contained a bot token, rotate that token. Do not enable pushes
+if the subject line or the fact of coordination
 is itself sensitive, and use a self-hosted or access-controlled topic where
 that matters. An agent cannot enable, change or send a push through the server.
 
@@ -71,8 +81,8 @@ that matters. An agent cannot enable, change or send a push through the server.
 - No automatic wake, delivery-to-model or work-completion guarantee.
 - No hard wait budget across new incarnations; reconnect/re-registration can
   create one. The 55-second cap may exceed a particular host's configured timeout.
-- No transport request byte-size limit. Decoder recursion is handled, but that
-  is not an overall memory bound.
+- Stdio drops lines longer than 16 MiB and resumes at the next newline.
+  Decoding and mailbox reads can still use more memory than the input size.
 - No proof from local process tests that installed hooks are dispatched safely
   by both real unattended launch paths.
 

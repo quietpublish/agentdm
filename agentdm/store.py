@@ -4,11 +4,16 @@ State authority lives in agentdm's own records (incarnations/, aliases/, binding
 claims/). Maildir is storage only: its folders and flags carry no application state.
 """
 import datetime, email, email.policy, email.utils, hashlib, hmac, json, mailbox, os, re, secrets, subprocess, time, uuid
+import fcntl, sys, tempfile, threading
+from contextlib import contextmanager
 from email.message import EmailMessage
+from functools import wraps
+from .host import process_start
 
 UNFOLDED = email.policy.default.clone(max_line_length=None)
 ALIAS_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 HUMAN = "human"
+AVAILABILITY = ("accepting", "busy", "unattended")
 # Declared intent of a message. Request kinds expect an explicit outcome (accepted|declined) from the
 # recipient; acknowledging one is not accepting it, and accepting is not proof the work was done.
 KINDS = ("note", "question", "handoff", "review-request", "claim", "ack")
@@ -22,6 +27,53 @@ class NotRegistered(AgentdmError): ...
 class AliasHeld(AgentdmError): ...
 class BadToken(AgentdmError): ...
 class NotHolder(AgentdmError): ...
+
+
+class ClaimConflict(AgentdmError):
+    def __init__(self, conflicts):
+        super().__init__("paths overlap unreleased claims")
+        self.conflicts = conflicts
+
+
+def _validate_paths(paths):
+    if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p.strip() for p in paths):
+        raise AgentdmError("paths must be a nonempty list of nonempty strings")
+
+
+def _path_parts(path):
+    """Compare project-relative names lexically, including files that do not exist yet."""
+    parts = []
+    if path.startswith("/") or "\0" in path:
+        raise AgentdmError("claim checks need project-relative paths")
+    for part in path.split("/"):
+        if part == "..":
+            if not parts:
+                raise AgentdmError("claim path leaves the project")
+            parts.pop()
+        elif part not in ("", "."):
+            parts.append(part)
+    return tuple(parts)
+
+
+def _path_index(paths):
+    """Index components once so a large batch needn't compare every pair under the project lock."""
+    tree = {}
+    for path in paths:
+        node = tree
+        for part in _path_parts(path):
+            node = node.setdefault(part, {})
+        node[None] = True  # the requested path ends here
+    return tree
+
+
+def _overlaps(tree, path):
+    for part in _path_parts(path):
+        if None in tree:
+            return True  # the request covers a parent of the claimed path
+        if part not in tree:
+            return False
+        tree = tree[part]
+    return True  # the claimed path equals or contains a requested path
 
 
 def _git(project_dir, *args):
@@ -46,13 +98,51 @@ def _now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def _write_json(path, obj):
-    tmp = f"{path}.tmp.{os.getpid()}.{uuid.uuid4().hex[:6]}"
-    with open(tmp, "w") as f:
-        json.dump(obj, f, sort_keys=True, indent=1)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+def _write_json(path, obj, *, exclusive=False):
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=os.path.basename(path) + ".tmp.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(obj, f, sort_keys=True, indent=1, allow_nan=False)
+            f.flush()
+            os.fsync(f.fileno())
+        if exclusive:
+            os.link(tmp, path)  # publish a complete file only if the destination is absent
+        else:
+            os.replace(tmp, path)
+    finally:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+
+
+def validate_alias(alias, *, allow_human=True):
+    if not isinstance(alias, str) or not ALIAS_RE.fullmatch(alias) or (not allow_human and alias == HUMAN):
+        raise AgentdmError(f"bad alias: {alias!r}")
+
+
+def _validate_inc(inc):
+    if not isinstance(inc, str) or not re.fullmatch(r"[0-9a-f]{32}", inc):
+        raise NotRegistered("invalid incarnation")
+
+
+def _validate_claim_id(cid):
+    if not isinstance(cid, str) or not re.fullmatch(r"[0-9a-f]{12}", cid):
+        raise AgentdmError("invalid claim id")
+
+
+def _claim_expiry(claim):
+    # Older clients could persist NaN/Infinity, which must never keep a claim held.
+    value = claim.get("expires_at")
+    return value if type(value) in (int, float) and 0 < value <= sys.float_info.max else 0
+
+
+def serialized(fn):
+    @wraps(fn)
+    def locked(store, *args, **kwargs):
+        with store.locked():
+            return fn(store, *args, **kwargs)
+    return locked
 
 
 def _read_json(path, default=None):
@@ -64,6 +154,8 @@ def _read_json(path, default=None):
 
 
 def _mid_key(message_id):
+    if not isinstance(message_id, str) or not message_id or len(message_id) > 200:
+        raise AgentdmError("invalid message id")
     return re.sub(r"[^A-Za-z0-9._-]", "_", message_id.strip("<>"))
 
 
@@ -78,7 +170,7 @@ def find_store(project_dir, state_home=None):
     path = os.path.join(home, "agentdm", key)
     if not os.path.isdir(path):
         return None
-    return Store(path, key, common, git_root(project_dir))
+    return Store(path, key, common, git_root(project_dir), create=False)
 
 
 def resolve_store(project_dir, state_home=None):
@@ -86,6 +178,9 @@ def resolve_store(project_dir, state_home=None):
     key = hashlib.sha256(common.encode()).hexdigest()[:16]
     home = state_home or os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
     path = os.path.join(home, "agentdm", key)
+    parent = os.path.dirname(path)
+    os.makedirs(parent, mode=0o700, exist_ok=True)
+    os.chmod(parent, 0o700)
     return Store(path, key, common, git_root(project_dir))
 
 
@@ -93,27 +188,61 @@ class Store:
     DIRS = ("presence", "incarnations", "aliases", "bindings", "bindings/host", "mail", "offers", "acks",
             "outcomes", "claims")
 
-    def __init__(self, path, project_key, common_dir, root):
+    def __init__(self, path, project_key, common_dir, root, *, create=True):
         self.path, self.project_key, self.common_dir, self.root = path, project_key, common_dir, root
+        self._local = threading.local()
+        if not create:
+            return
+        os.makedirs(path, mode=0o700, exist_ok=True)
+        os.chmod(path, 0o700)
         for d in self.DIRS:
             os.makedirs(os.path.join(path, d), mode=0o700, exist_ok=True)
         pj = os.path.join(path, "project.json")
         if not os.path.exists(pj):
             _write_json(pj, {"git_common_dir": common_dir, "git_root": root, "created_at": _now()})
+        elif os.stat(pj).st_mode & 0o077:
+            os.chmod(pj, 0o600)
+
+    @contextmanager
+    def locked(self):
+        """One project transaction at a time. Nested store operations share the outer lock.
+        Lock the stable project directory so read-only clients need no new state file."""
+        if getattr(self._local, "owner", None) == os.getpid():
+            yield
+            return
+        fd = os.open(self.path, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            self._local.owner = os.getpid()
+            try:
+                yield
+            finally:
+                self._local.owner = None
+        finally:
+            os.close(fd)
+
+    def records(self, directory):
+        with os.scandir(self._p(directory)) as entries:
+            names = sorted(e.name for e in entries if e.name.endswith(".json") and e.is_file(follow_symlinks=False))
+        for name in names:
+            yield name[:-5], _read_json(self._p(directory, name))
 
     # ---------------------------------------------------------------- paths
     def _p(self, *parts):
         return os.path.join(self.path, *parts)
 
     def _presence_path(self, inc):
+        _validate_inc(inc)
         return self._p("presence", inc)
 
     # ---------------------------------------------------------------- identity
     def _alias_current(self, alias):
+        validate_alias(alias)
         rec = _read_json(self._p("aliases", f"{alias}.json"))
-        return rec["incarnation_id"] if rec else None
+        return rec["incarnation_id"] if rec and not rec.get("retired") else None
 
     def incarnation(self, inc):
+        _validate_inc(inc)
         rec = _read_json(self._p("incarnations", f"{inc}.json"))
         if rec is None:
             raise NotRegistered(inc)
@@ -123,11 +252,19 @@ class Store:
         from .presence import is_held
         return is_held(self._presence_path(inc))
 
+    @serialized
     def register(self, alias, *, family, pid, ppid, ppid_start=None, session_id=None,
                  session_source=None, availability="accepting", reclaim_token=None,
                  worktree=None, model=None, provisional=False):
-        if alias == HUMAN or not ALIAS_RE.match(alias):
-            raise AgentdmError(f"bad alias: {alias!r}")
+        validate_alias(alias, allow_human=False)
+        if availability not in AVAILABILITY:
+            raise AgentdmError("availability must be accepting|busy|unattended")
+        if not isinstance(family, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}", family):
+            raise AgentdmError("invalid agent family")
+        if reclaim_token is not None and not isinstance(reclaim_token, str):
+            raise AgentdmError("invalid reclaim token")
+        if ppid and ppid_start is None:
+            ppid_start = process_start(ppid)
         current = self._alias_current(alias)
         reclaimed_from = None
         if current:
@@ -156,33 +293,37 @@ class Store:
                 "project_key": self.project_key, "store": self.path, "git_root": self.root,
                 "reclaimed_from": reclaimed_from}
 
+    @serialized
     def confirm(self, inc):
         """An explicit registration or a human naming turns a spawn-time provisional row into a real one."""
-        rec = self.incarnation(inc)
+        rec = self.check_incarnation(inc)
         rec["provisional"] = False
         _write_json(self._p("incarnations", f"{inc}.json"), rec)
 
+    @serialized
     def rename_alias(self, old_alias, new_alias, by=HUMAN):
         """Human authority over naming. Moves the mailbox; the server re-reads its alias on every call."""
-        if new_alias == HUMAN or not ALIAS_RE.match(new_alias):
-            raise AgentdmError(f"bad alias: {new_alias!r}")
+        validate_alias(new_alias, allow_human=False)
         inc = self._alias_current(old_alias)
-        if inc is None or (_read_json(self._p("aliases", f"{old_alias}.json")) or {}).get("retired"):
+        if inc is None:
             raise AgentdmError(f"no live alias {old_alias!r}")
         if os.path.exists(self._p("aliases", f"{new_alias}.json")):
             raise AgentdmError(f"alias {new_alias!r} already exists")
-        rec = self.incarnation(inc)
+        old_mail, new_mail = self._p("mail", old_alias), self._p("mail", new_alias)
+        if os.path.exists(new_mail):
+            raise AgentdmError(f"mailbox for {new_alias!r} already exists")
+        rec = self.check_incarnation(inc)
+        if os.path.isdir(old_mail):
+            os.rename(old_mail, new_mail)
         rec["alias"], rec["provisional"], rec["renamed_by"], rec["renamed_at"] = new_alias, False, by, _now()
         _write_json(self._p("incarnations", f"{inc}.json"), rec)
         _write_json(self._p("aliases", f"{new_alias}.json"), {"incarnation_id": inc, "since": _now(), "renamed_from": old_alias})
-        old_mail, new_mail = self._p("mail", old_alias), self._p("mail", new_alias)
-        if os.path.isdir(old_mail) and not os.path.exists(new_mail):
-            os.rename(old_mail, new_mail)
         a = _read_json(self._p("aliases", f"{old_alias}.json")) or {}
         a["retired"], a["renamed_to"] = True, new_alias
         _write_json(self._p("aliases", f"{old_alias}.json"), a)
         return inc
 
+    @serialized
     def forget(self, alias):
         """Human authority: drop an OFFLINE alias from the roster. Refuses while its incarnation is alive."""
         inc = self._alias_current(alias)
@@ -197,39 +338,46 @@ class Store:
                 pass
         return inc
 
+    @serialized
     def gc(self):
         """Remove roster litter: retired aliases and offline provisional rows. Incarnation history and claims stay."""
         removed = []
-        for fn in sorted(os.listdir(self._p("aliases"))):
-            alias, a = fn[:-5], _read_json(self._p("aliases", fn)) or {}
+        aliases = list(self.records("aliases"))
+        active = {a["incarnation_id"] for _, a in aliases if not a.get("retired")}
+        for alias, a in aliases:
             inc = a.get("incarnation_id")
-            rec = _read_json(self._p("incarnations", f"{inc}.json")) if inc else None
-            litter = a.get("retired") or (rec and rec.get("provisional") and not self.presence_alive(inc))
-            if not litter:
-                continue
-            for path in (self._p("aliases", fn), self._p("presence", inc or ""), self._p("bindings", f"{inc}.json")):
-                try:
-                    os.remove(path)
-                except (FileNotFoundError, IsADirectoryError):
-                    pass
+            if not a.get("retired"):
+                if not self.incarnation(inc).get("provisional") or self.presence_alive(inc):
+                    continue
+                active.discard(inc)
+            os.remove(self._p("aliases", f"{alias}.json"))
             removed.append(alias)
+            if inc and inc not in active and not self.presence_alive(inc):
+                for path in (self._presence_path(inc), self._p("bindings", f"{inc}.json")):
+                    try:
+                        os.remove(path)
+                    except FileNotFoundError:
+                        pass
         return {"aliases": removed}
 
+    @serialized
     def retire(self, old_inc, new_inc):
         """The same server re-registered under a new alias: the old incarnation is superseded, its alias retired."""
-        old = self.incarnation(old_inc)
+        old = self.check_incarnation(old_inc)
         old["superseded_by"], old["superseded_at"] = new_inc, _now()
         _write_json(self._p("incarnations", f"{old_inc}.json"), old)
         a = _read_json(self._p("aliases", f"{old['alias']}.json")) or {}
         a["retired"] = True
         _write_json(self._p("aliases", f"{old['alias']}.json"), a)
 
+    @serialized
     def check_incarnation(self, inc):
         rec = self.incarnation(inc)
         if rec.get("superseded_by") or self._alias_current(rec["alias"]) != inc:
             raise Superseded(f"{inc} was superseded by {rec.get('superseded_by')}")
         return rec
 
+    @serialized
     def wait_budget(self, inc, spend_s=None, total_s=600.0):
         """Cumulative waiting budget per incarnation, so repeated waits cannot become an endless loop."""
         rec = self.check_incarnation(inc)
@@ -240,19 +388,24 @@ class Store:
             _write_json(self._p("incarnations", f"{inc}.json"), rec)
         return {"used_s": used, "remaining_s": max(0.0, total_s - used), "total_s": total_s}
 
+    @serialized
     def set_availability(self, inc, state):
-        if state not in ("accepting", "busy", "unattended"):
+        if state not in AVAILABILITY:
             raise AgentdmError("availability must be accepting|busy|unattended")
         rec = self.check_incarnation(inc)
         rec["availability"] = state
         _write_json(self._p("incarnations", f"{inc}.json"), rec)
 
     # ---------------------------------------------------------------- session binding
+    @serialized
     def bind_session(self, inc, session_id, source):
+        _validate_inc(inc)
         _write_json(self._p("bindings", f"{inc}.json"),
                     {"session_id": session_id, "source": source, "bound_at": _now(), "ended_at": None})
 
+    @serialized
     def end_session(self, inc):
+        _validate_inc(inc)
         b = _read_json(self._p("bindings", f"{inc}.json")) or {"session_id": None, "source": None}
         b["ended_at"] = _now()
         _write_json(self._p("bindings", f"{inc}.json"), b)
@@ -269,13 +422,17 @@ class Store:
         in `ended_source` (`cleared-by:B` / `resumed-by:B`) by whichever of the end and the start is
         recorded second, only inside this host pid and only when exactly one candidate exists. The
         read-modify-write holds an advisory flock, so two hooks for one pid never lose each other."""
-        import fcntl
         pid = int(host_pid)
         path = self._p("bindings", "host", f"{pid}.json")
         os.makedirs(self._p("bindings", "host"), exist_ok=True)
         with open(self._p("bindings", f"host-{pid}.lock"), "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
+            start = process_start(pid)
             b = _read_json(path) or {"sessions": {}}
+            if start and b.get("ppid_start") and b["ppid_start"] != start:
+                b = {"sessions": {}}
+            if start:
+                b["ppid_start"] = start
             sessions = b.setdefault("sessions", {})
             if ended:
                 rec = sessions.setdefault(session_id, {"source": source, "bound_at": None, "ended_at": None})
@@ -293,10 +450,12 @@ class Store:
                             rec["ended_source"] = f"{prefix}{succ[0]}"
             else:
                 kind = source.rsplit(":", 1)[-1] if source.startswith("hook:SessionStart:") else None
-                if clears_others:
-                    for sid, rec in sessions.items():
-                        if sid != session_id and rec.get("ended_at") is None:
-                            rec["ended_at"], rec["ended_source"] = _now(), f"cleared-by:{session_id}"
+                live = [sid for sid, r in sessions.items() if sid != session_id and not r.get("ended_at")]
+                if (clears_others and len(live) == 1 and session_id not in sessions
+                        and not any(r.get("end_reason") == "clear" and not (r.get("ended_source") or "").startswith(self._LINKS)
+                                    for r in sessions.values())):
+                    rec = sessions[live[0]]
+                    rec["ended_at"], rec["ended_source"] = _now(), f"cleared-by:{session_id}"
                 new = {"source": source, "bound_at": _now(), "ended_at": None}
                 if kind:
                     new["start_kind"] = kind
@@ -327,10 +486,11 @@ class Store:
         session only when that pid's history is one linear line: a single session, or clears chaining to
         a single live one. Any other shape (two threads, one ended by SessionEnd) is ambiguous and fails
         closed to transport-only."""
+        _validate_inc(inc)
         env = _read_json(self._p("bindings", f"{inc}.json"))
         rec = _read_json(self._p("incarnations", f"{inc}.json")) or {}
         host = self.host_binding(rec["ppid"]) if rec.get("ppid") else None
-        if not host:
+        if not host or (rec.get("ppid_start") and host.get("ppid_start") and rec["ppid_start"] != host["ppid_start"]):
             return env
         sessions = host.get("sessions", {})
 
@@ -364,7 +524,7 @@ class Store:
                      for r in sessions.values())
         if len(live) == 1 and linear:
             return bound(live[0], sessions[live[0]])
-        if not sessions or (not live and linear):
+        if not live:
             return {"session_id": None, "ended": sorted(sessions), "env_binding": env}
         return {"session_id": None, "ambiguous": sorted(sessions), "env_binding": env}
 
@@ -376,45 +536,64 @@ class Store:
             return "online"
         return "transport-only"
 
+    def visible_aliases(self, include_all=False):
+        for alias, a in self.records("aliases"):
+            if a.get("retired"):
+                continue
+            validate_alias(alias, allow_human=False)
+            inc = a["incarnation_id"]
+            if not include_all and self.incarnation(inc).get("provisional") and not self.presence_alive(inc):
+                continue
+            yield alias, inc
+
+    @serialized
     def roster(self, include_all=False):
         rows = [{"alias": HUMAN, "incarnation_id": None, "presence": "n/a", "availability": "n/a",
                  "family": "human"}]
-        for fn in sorted(os.listdir(self._p("aliases"))):
-            alias = fn[:-5]
-            if (_read_json(self._p("aliases", fn)) or {}).get("retired"):
-                continue
-            inc = self._alias_current(alias)
+        held = {}
+        for c in self.claims():
+            if c["state"] == "held":
+                held.setdefault(c["holder"], []).append(c["id"])
+        for alias, inc in self.visible_aliases(include_all):
             rec = self.incarnation(inc)
             presence = self.presence_state(inc)
-            if rec.get("provisional") and presence == "offline" and not include_all:
-                continue                                       # spawn-time litter: hidden, gc removes it
             rows.append({"alias": alias, "incarnation_id": inc, "family": rec["family"],
                          "presence": presence, "availability": rec["availability"],
                          "provisional": bool(rec.get("provisional")),
                          "session": (self.binding(inc) or {}).get("session_id"),
                          "worktree": rec.get("worktree"), "pid": rec["pid"],
-                         "claims": [c["id"] for c in self.claims() if c["holder"] == inc and c["state"] == "held"]})
+                         "claims": held.get(inc, [])})
         return rows
 
     # ---------------------------------------------------------------- mail
     def _maildir(self, alias):
+        validate_alias(alias)
         return mailbox.Maildir(self._p("mail", alias), factory=None, create=True)
 
     def _actor(self, alias, inc):
         if alias == HUMAN:
+            if inc is not None:
+                raise AgentdmError("human cannot act as an incarnation")
             return {"alias": HUMAN, "family": "human"}
         rec = self.check_incarnation(inc)
         if rec["alias"] != alias:
             raise AgentdmError("incarnation does not own that alias")
         return rec
 
+    @serialized
     def send(self, from_alias, from_inc, to_alias, subject, body, kind="note", in_reply_to=None, outcome_for=None,
              about_claim=None):
         actor = self._actor(from_alias, from_inc)
         if to_alias != HUMAN and self._alias_current(to_alias) is None:
             raise AgentdmError(f"unknown recipient alias {to_alias!r}")
-        if about_claim is not None and not _read_json(self._p("claims", f"{_mid_key(str(about_claim))}.json")):
-            raise AgentdmError(f"unknown claim {about_claim!r}")
+        if about_claim is not None:
+            _validate_claim_id(about_claim)
+            if not _read_json(self._p("claims", f"{about_claim}.json")):
+                raise AgentdmError(f"unknown claim {about_claim!r}")
+        if not isinstance(subject, str) or not isinstance(body, str) or any(c in subject for c in "\r\n"):
+            raise AgentdmError("expected single-line subject and text body")
+        if in_reply_to is not None and (not isinstance(in_reply_to, str) or any(c in in_reply_to for c in "\r\n")):
+            raise AgentdmError("invalid in_reply_to")
         if kind not in KINDS:
             raise AgentdmError("kind must be " + "|".join(KINDS))
         mid = f"<{uuid.uuid4().hex}@agentdm>"
@@ -444,7 +623,7 @@ class Store:
             m = email.message_from_binary_file(f, policy=email.policy.default)
         body = m.get_body(preferencelist=("plain",))
         kind = m["X-Agentdm-Kind"]
-        parsed = {"message_id": m["Message-ID"], "from": m["From"], "to": m["To"],
+        parsed = {"sender_inc": m["X-Agentdm-From-Incarnation"], "message_id": m["Message-ID"], "from": m["From"], "to": m["To"],
                   "subject": m["Subject"], "date": m["Date"], "kind": kind,
                   "expects_outcome": kind in REQUEST_KINDS,
                   "in_reply_to": m["In-Reply-To"], "body": body.get_content() if body else ""}
@@ -454,38 +633,62 @@ class Store:
             parsed["about_claim"] = m["X-Agentdm-About-Claim"]
         return parsed
 
-    def _find(self, alias, message_id):
-        """The stored message with this Message-ID in one alias's mailbox, or None."""
-        base = self._p("mail", alias)
-        for sub in ("new", "cur"):
-            folder = os.path.join(base, sub)
-            if not os.path.isdir(folder):
-                continue
-            for fn in sorted(os.listdir(folder)):
-                m = self._parse(os.path.join(folder, fn))
-                if m["message_id"] == message_id:
-                    return m
-        return None
+    def _mailbox_names(self):
+        """List real mailbox directories only, including mail retained after forget."""
+        with os.scandir(self._p("mail")) as entries:
+            return sorted(e.name for e in entries if e.is_dir(follow_symlinks=False))
 
+    def messages(self, alias):
+        """Scan new first. A file moved mid-scan must be present in cur, and counted only once."""
+        validate_alias(alias)
+        seen = set()
+        for sub in ("new", "cur"):
+            folder = self._p("mail", alias, sub)
+            try:
+                names = sorted(os.listdir(folder))
+            except FileNotFoundError:
+                continue
+            for fn in names:
+                try:
+                    m = self._parse(os.path.join(folder, fn))
+                except FileNotFoundError:
+                    if sub != "new" or not os.path.isfile(self._p("mail", alias, "cur", fn + ":2,S")):
+                        raise
+                    continue
+                if not m["message_id"]:
+                    raise AgentdmError("mailbox read failure: missing Message-ID")
+                if m["message_id"] not in seen:
+                    seen.add(m["message_id"])
+                    yield m
+
+    def _find(self, alias, message_id):
+        return next((m for m in self.messages(alias) if m["message_id"] == message_id), None)
+
+    @serialized
     def inbox(self, alias, inc):
         """Return queued + offered-but-unacknowledged messages. Idempotent and replayable."""
         self._actor(alias, inc)
         md = self._maildir(alias)
         new, cur = os.path.join(md._path, "new"), os.path.join(md._path, "cur")
         for fn in sorted(os.listdir(new)):
-            os.rename(os.path.join(new, fn), os.path.join(cur, fn + ":2,S"))
-            if os.environ.get("AGENTDM_TEST_CRASH_AFTER_RENAME"):
-                os._exit(3)                                  # the crash window under test
+            dest = os.path.join(cur, fn + ":2,S")
+            try:
+                os.rename(os.path.join(new, fn), dest)
+            except FileNotFoundError:
+                if not os.path.isfile(dest):
+                    raise
         out = []
         for fn in sorted(os.listdir(cur)):
             m = self._parse(os.path.join(cur, fn))
+            m.pop("sender_inc", None)
             key = _mid_key(m["message_id"])
             if os.path.exists(self._p("acks", f"{key}.json")):
                 continue
             prior = _read_json(self._p("offers", f"{key}.json"))
-            _write_json(self._p("offers", f"{key}.json"),
-                        {"offered_to": inc or HUMAN, "alias": alias, "offered_at": _now(),
-                         "first_offered_at": (prior or {}).get("first_offered_at") or _now()})
+            if not prior or prior["offered_to"] != (inc or HUMAN) or prior["alias"] != alias:
+                _write_json(self._p("offers", f"{key}.json"),
+                            {"offered_to": inc or HUMAN, "alias": alias, "offered_at": _now(),
+                             "first_offered_at": (prior or {}).get("first_offered_at") or _now()})
             m["state"] = "offered"
             m["previously_offered"] = prior is not None
             outcome = _read_json(self._p("outcomes", f"{key}.json"))
@@ -494,16 +697,18 @@ class Store:
             out.append(m)
         return out
 
+    @serialized
     def ack(self, alias, inc, message_id):
         self._actor(alias, inc)
         key = _mid_key(message_id)
         offer = _read_json(self._p("offers", f"{key}.json"))
-        if not offer or offer["alias"] != alias:
+        if not offer:
             raise AgentdmError("message was never offered to that alias")
         if offer["offered_to"] != (inc or HUMAN):
             raise AgentdmError("message was offered to a different incarnation; fetch it first")
         _write_json(self._p("acks", f"{key}.json"), {"acked_by": inc or HUMAN, "alias": alias, "acked_at": _now()})
 
+    @serialized
     def decide(self, alias, inc, message_id, outcome, note=""):
         """Record the recipient's explicit outcome for a request-kind message and queue a reply to
         its sender. A fourth receipt, separate from ack: acknowledging is not accepting, and
@@ -513,23 +718,42 @@ class Store:
             raise AgentdmError("outcome must be " + "|".join(OUTCOMES))
         key = _mid_key(message_id)
         offer = _read_json(self._p("offers", f"{key}.json"))
-        if not offer or offer["alias"] != alias:
+        if not offer:
             raise AgentdmError("message was never offered to that alias")
         if offer["offered_to"] != (inc or HUMAN):
             raise AgentdmError("message was offered to a different incarnation; fetch it first")
-        if os.path.exists(self._p("outcomes", f"{key}.json")):
-            raise AgentdmError("message already has an outcome; the first decision stands")
         m = self._find(alias, message_id)
         if m is None:
             raise AgentdmError("message is no longer in that mailbox")
         if m["kind"] not in REQUEST_KINDS:
             raise AgentdmError(f"kind {m['kind']!r} does not take an outcome; only " + "|".join(REQUEST_KINDS))
-        sender = str(m["from"] or "").partition("/")[2].rpartition("@")[0]
-        reply = self.send(alias, inc, sender, f"{outcome}: {m['subject']}", note or "", "ack", message_id,
-                          outcome_for=(message_id, outcome))
-        _write_json(self._p("outcomes", f"{key}.json"),
-                    {"outcome": outcome, "decided_by": inc or HUMAN, "alias": alias, "decided_at": _now(),
-                     "kind": m["kind"], "reply_message_id": reply, "note": note or ""})
+        if not isinstance(note, str):
+            raise AgentdmError("decision note must be text")
+        sender_inc = m["sender_inc"]
+        if sender_inc == HUMAN:
+            sender = HUMAN
+        else:
+            try:
+                sender = self.incarnation(sender_inc)["alias"]
+            except NotRegistered:
+                sender = None
+        path = self._p("outcomes", f"{key}.json")
+        receipt = {"outcome": outcome, "decided_by": inc or HUMAN, "alias": alias, "decided_at": _now(),
+                   "kind": m["kind"], "reply_message_id": None, "note": note}
+        # Commit the decision before publishing any reply. A missing reply never undoes a decision.
+        try:
+            _write_json(path, receipt, exclusive=True)
+        except FileExistsError:
+            raise AgentdmError("message already has an outcome; the first decision stands") from None
+        reply = None
+        try:
+            if sender == HUMAN or (sender and self._alias_current(sender) == sender_inc):
+                reply = self.send(alias, inc, sender, f"{outcome}: {m['subject']}", note, "ack", message_id,
+                                  outcome_for=(message_id, outcome))
+                receipt["reply_message_id"] = reply
+                _write_json(path, receipt)
+        except (AgentdmError, OSError, ValueError):
+            pass  # status remains authoritative even when delivery or receipt enrichment failed
         return {"message_id": message_id, "outcome": outcome, "reply_message_id": reply,
                 "reply_to": sender, "kind": m["kind"]}
 
@@ -544,23 +768,19 @@ class Store:
             return {"state": "offered", **offer, **extra}
         return {"state": "queued"}
 
+    @serialized
     def timeline(self):
         """Every message in every mailbox with its receipt and outcome, and every claim with its derived
         state, as one date-ordered list. Read-only: offers, acks and outcomes are not touched, and
         bodies are not included. A view for the human, not a tool for agents."""
         rows = []
-        for alias in sorted(os.listdir(self._p("mail"))):
-            for sub in ("new", "cur"):
-                folder = self._p("mail", alias, sub)
-                if not os.path.isdir(folder):
-                    continue
-                for fn in os.listdir(folder):
-                    m = self._parse(os.path.join(folder, fn))
-                    st = self.status(m["message_id"])
-                    when = email.utils.parsedate_to_datetime(m["date"]).astimezone(datetime.timezone.utc)
-                    rows.append({"at": when, "type": "message", "id": m["message_id"], "from": m["from"],
-                                 "to": alias, "kind": m["kind"], "subject": m["subject"], "state": st["state"],
-                                 "outcome": (st.get("outcome") or {}).get("outcome"), "in_reply_to": m["in_reply_to"]})
+        for alias in self._mailbox_names():
+            for m in self.messages(alias):
+                st = self.status(m["message_id"])
+                when = email.utils.parsedate_to_datetime(m["date"]).astimezone(datetime.timezone.utc)
+                rows.append({"at": when, "type": "message", "id": m["message_id"], "from": m["from"],
+                             "to": alias, "kind": m["kind"], "subject": m["subject"], "state": st["state"],
+                             "outcome": (st.get("outcome") or {}).get("outcome"), "in_reply_to": m["in_reply_to"]})
         for c in self.claims():
             when = datetime.datetime.strptime(c["since"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
             rows.append({"at": when, "type": "claim", "id": c["id"], "alias": c["alias"], "paths": c["paths"],
@@ -570,15 +790,55 @@ class Store:
         return rows
 
     # ---------------------------------------------------------------- claims
-    def claim(self, inc, paths, branch=None, ttl_s=3600):
+    @serialized
+    def claim_conflicts(self, paths, *, viewer=None):
+        """Return only overlapping paths. Stale claims and our own claims still count."""
+        _validate_paths(paths)
+        requested = _path_index(paths)
+        conflicts = []
+        for c in self.claims():
+            if c["state"] == "released":
+                continue
+            try:
+                if c.get("invalid_paths"):
+                    raise AgentdmError("invalid paths")
+                matches = [path for path in c["paths"] if _overlaps(requested, path)]
+            except AgentdmError as exc:
+                raise AgentdmError(f"cannot compare claim {c['id']}: {exc}") from exc
+            if not matches:
+                continue
+            mine = c["holder"] == viewer
+            # A reused alias could route a negotiation to someone else's mailbox.
+            current = self._alias_current(c["alias"]) == c["holder"]
+            contact = c["alias"] if current and not mine and c["state"] == "held" else None
+            conflicts.append({"claim_id": c["id"], "alias": c["alias"], "state": c["state"],
+                              "paths": matches, "mine": mine, "request_to": contact})
+        return conflicts
+
+    @serialized
+    def claim(self, inc, paths, branch=None, ttl_s=3600, *, if_clear=False):
         rec = self.check_incarnation(inc)
+        _validate_paths(paths)
+        if branch is not None and not isinstance(branch, str):
+            raise AgentdmError("branch must be a string")
+        if type(ttl_s) not in (int, float) or not 0 < ttl_s <= sys.float_info.max:
+            raise AgentdmError("ttl_s must be finite and positive")
+        if not isinstance(if_clear, bool):
+            raise AgentdmError("if_clear must be a boolean")
+        if if_clear:
+            # Keep the project lock through publication, even for direct Store callers.
+            conflicts = self.claim_conflicts(paths, viewer=inc)
+            if conflicts:
+                raise ClaimConflict(conflicts)
         cid = uuid.uuid4().hex[:12]
         _write_json(self._p("claims", f"{cid}.json"),
                     {"id": cid, "holder": inc, "alias": rec["alias"], "paths": list(paths), "branch": branch,
                      "since": _now(), "expires_at": time.time() + ttl_s, "released": None})
         return cid
 
+    @serialized
     def release(self, claim_id, *, by_incarnation=None, by_human=False):
+        _validate_claim_id(claim_id)
         c = _read_json(self._p("claims", f"{claim_id}.json"))
         if not c:
             raise AgentdmError("no such claim")
@@ -590,18 +850,55 @@ class Store:
                 raise NotHolder("only the holder incarnation or a human may release a claim")
             who = by_incarnation
         c["released"] = {"by": who, "at": _now()}
+        c["expires_at"] = _claim_expiry(c)
         _write_json(self._p("claims", f"{claim_id}.json"), c)
 
+    def _claim_status(self, claim_id, c):
+        """Use the same release receipt and liveness rules for listing and waiting."""
+        if not isinstance(c, dict) or c.get("id") != claim_id or "released" not in c:
+            raise AgentdmError(f"missing or invalid claim {claim_id}")
+        holder = c["holder"]
+        alias = self.incarnation(holder)["alias"]
+        receipt = c["released"]
+        if receipt is not None:
+            if not isinstance(receipt, dict) or receipt.get("by") not in (holder, HUMAN):
+                raise AgentdmError(f"invalid release receipt for claim {claim_id}")
+            try:
+                datetime.datetime.strptime(receipt.get("at"), "%Y-%m-%dT%H:%M:%SZ")
+            except (TypeError, ValueError) as exc:
+                raise AgentdmError(f"invalid release time for claim {claim_id}") from exc
+            receipt = {"by": receipt["by"], "at": receipt["at"]}
+            state = "released"
+        elif not self.presence_alive(holder) or time.time() > _claim_expiry(c):
+            state = "stale"
+        else:
+            state = "held"
+        return {"id": claim_id, "alias": alias, "state": state, "released": receipt}
+
+    @serialized
+    def claim_status(self, claim_id):
+        """Read one claim by ID without scanning other claims or mailboxes."""
+        _validate_claim_id(claim_id)
+        try:
+            c = _read_json(self._p("claims", f"{claim_id}.json"))
+            return self._claim_status(claim_id, c)
+        except (AgentdmError, OSError, ValueError, KeyError, TypeError) as exc:
+            raise AgentdmError(f"claim {claim_id} unavailable") from exc
+
+    @serialized
     def claims(self, detail=False):
         out = []
-        for fn in sorted(os.listdir(self._p("claims"))):
-            c = _read_json(self._p("claims", fn))
-            if c["released"]:
-                c["state"] = "released"
-            elif not self.presence_alive(c["holder"]) or time.time() > c["expires_at"]:
-                c["state"] = "stale"                          # never auto-released
-            else:
-                c["state"] = "held"
+        for cid, c in self.records("claims"):
+            status = self._claim_status(cid, c)
+            c.update(status)
+            c["expires_at"] = _claim_expiry(c)
+            try:
+                _validate_paths(c.get("paths"))
+            except AgentdmError:
+                c["invalid_paths"] = True
+                c["paths"] = ["[invalid paths]"]
+            if c["branch"] is not None and not isinstance(c["branch"], str):
+                c["branch"] = "[invalid branch]"
             out.append(c)
         if detail:
             requests, unreadable = self._requests_by_claim()
@@ -617,25 +914,17 @@ class Store:
     def _requests_by_claim(self):
         """Request-kind messages that name a claim, by claim id, with the receipt each carries. Read-only."""
         by, unreadable = {}, []
-        for alias in sorted(os.listdir(self._p("mail"))):
-            for sub in ("new", "cur"):
-                folder = self._p("mail", alias, sub)
-                if not os.path.isdir(folder):
-                    continue
-                try:
-                    names = sorted(os.listdir(folder))
-                except OSError:
-                    if alias not in unreadable:
-                        unreadable.append(alias)              # reported, never silently treated as empty (DM-09)
-                    continue
-                for fn in names:
-                    m = self._parse(os.path.join(folder, fn))
+        for alias in self._mailbox_names():
+            try:
+                for m in self.messages(alias):
                     if not m.get("about_claim") or m["kind"] not in REQUEST_KINDS:
                         continue
                     st = self.status(m["message_id"])
                     by.setdefault(m["about_claim"], []).append({
-                        "message_id": m["message_id"], "from": m["from"].partition("/")[2].rpartition("@")[0],
+                        "message_id": m["message_id"], "from": m["from"].rpartition("/")[2].rpartition("@")[0],
                         "kind": m["kind"], "state": st["state"], "outcome": (st.get("outcome") or {}).get("outcome")})
+            except (OSError, AgentdmError):
+                unreadable.append(alias)
         return by, unreadable
 
 

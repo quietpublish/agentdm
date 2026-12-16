@@ -17,8 +17,8 @@ class UnattendedAcceptance(AcceptanceCase):
         peer.send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         self.assertEqual(peer.response(2)["result"]["tools"], [])
         # Even a caller retaining an old registry must not reach store operations.
-        names = ("whoami", "who", "register", "send", "inbox", "ack", "claim",
-                 "release", "claims", "wait", "status", "unknown-tool")
+        from agentdm.server import TOOLS
+        names = [t["name"] for t in TOOLS] + ["unknown-tool"]
         for rid, name in enumerate(names, 3):
             peer.call(rid, name)
             result = peer.response(rid)["result"]

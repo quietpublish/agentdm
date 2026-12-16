@@ -7,6 +7,7 @@ never gain request authority; only cancellation is handled by this server.
 """
 from dataclasses import dataclass
 import json
+import math
 from typing import Any, Optional, Union
 
 RequestId = Union[str, int]
@@ -30,9 +31,24 @@ class InvalidMessage(ValueError):
         self.code = code
 
 
+class InvalidToolNumber(InvalidMessage):
+    """Keep the tool error response for clients that send nonstandard numeric literals."""
+
+
 def decode_message(line: str) -> Optional[Incoming]:
+    nonfinite = False
+
+    def reject_constant(value):
+        nonlocal nonfinite
+        nonfinite = True
+        return None
+
+    def finite_float(text):
+        value = float(text)
+        return value if math.isfinite(value) else reject_constant(text)
+
     try:
-        raw = json.loads(line)
+        raw = json.loads(line, parse_constant=reject_constant, parse_float=finite_float)
     except (json.JSONDecodeError, ValueError, RecursionError):
         return None
     if not isinstance(raw, dict):
@@ -50,7 +66,12 @@ def decode_message(line: str) -> Optional[Incoming]:
     params = raw.get("params", {})
     if not isinstance(params, dict):
         raise InvalidMessage(rid, "params must be an object", -32602)
+    if nonfinite:
+        error = InvalidToolNumber if method == "tools/call" else InvalidMessage
+        raise error(rid, "non-finite JSON number", -32602)
     if method == "tools/call":
+        if params.get("arguments") is None:
+            params["arguments"] = {}
         if not isinstance(params.get("name"), str) or not params["name"]:
             raise InvalidMessage(rid, "tool name must be a nonempty string", -32602)
         if not isinstance(params.get("arguments", {}), dict):

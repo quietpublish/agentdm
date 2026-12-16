@@ -2,6 +2,88 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-15 — Waiting for one release
+
+On the preceding working tree over `4fa4647`, the initial six cases in
+`python3 -m unittest discover -s tests -p test_wait_release.py` produced
+16 failures including subtests. The server ignored `claim_id`. An unread
+acceptance reply returned `ready` while the holder still owned the claim.
+The cancellation and budget case already passed. A later negative control
+found that a receipt with the timestamp `now` could return `released`.
+The store now checks the releaser and timestamp before reporting release.
+
+In a disposable repository, eight stdio peers waited on a ninth peer's
+claim. All eight answered a ping while waiting and returned the same receipt
+after release. All eight then requested the same file with `if_clear=true`.
+One succeeded and seven reported the winning claim ID.
+
+On macOS arm64, all seven focused tests passed on Python 3.9.6, 3.11.15
+and 3.13.7. The first 3.9 run missed the two-second initialization deadline
+once during the full 3.13 run. The isolated rerun passed unchanged.
+On 3.13.7, `python3 tests/run_mutation_checks.py` exited 0 after 158 tests
+in 84.784 seconds and 75 mutations rejected by assertion. Executable
+SHA-256 using the ordering below was
+`3032d1ad927be8e7060b9e49d780b6b91d5438ec383bbd5675e4e43c5d35f1df`.
+
+## 2026-12-15 — Two editors, one claim
+
+The September working sessions showed that agents can negotiate a release
+when given a shared convention. A separate claims lookup leaves a gap before
+the write. On the preceding working tree, the first seven cases in
+`python3 -m unittest discover -s tests -p test_claim_check.py` failed.
+Two stdio peers could both claim intersecting sets. Older servers silently
+ignored the new option, so the convention now calls for checking the schema
+and the explicit `claimed` result.
+
+An isolated run with eight stdio servers competing for `docs/` or
+`docs/guide.md` produced one winner per round for ten rounds. All 70
+conflicts identified the winning claim and alias. The ten winners released
+their own claims. No agent host or model was involved.
+
+All nine focused tests passed on macOS arm64 with Python 3.9.6, 3.11.15
+and 3.13.7. On 3.13.7, `python3 tests/run_mutation_checks.py` exited 0
+after 151 tests in 84.471 seconds and 70 mutations rejected by assertion.
+Executable SHA-256 for the working tree over `4fa4647`, using the ordering
+below, was `2ddf0b6456da477ccaf8b41cf56358d05d389dcb6db71e0f5a94d0aaff1b756a`.
+
+## 2026-12-15 — Mailbox discovery and input handling
+
+On the preceding working tree over `4fa4647`, running
+`python3 -m unittest discover -s tests -p test_hardening.py -k followup`
+reproduced the stray-file failure and a duplicate request through a mailbox
+symlink. The other failures covered null decision text, family names,
+late wait validation and runtime flags. The reconnect case passed before
+any changes. A new incarnation that reclaims the name receives no reply
+to the original sender's request.
+
+All six cases passed on macOS arm64 with Python 3.9.6, 3.11.15 and 3.13.7.
+On 3.13.7, `python3 tests/run_mutation_checks.py` exited 0 after 142 tests
+in 92.213 seconds and 64 mutations rejected by assertion. The executable
+SHA-256 using the same ordering as the preceding run was
+`078a91e59eba871ed464ec1c2ae9e0e3ad61833d72d263121b4ab1509317b675`.
+
+## 2026-12-15 — A rename keeps the incarnation
+
+The first audit regressions ran against unchanged production code at
+`4fa4647` with `python3 -m unittest discover -s tests -p test_hardening.py`.
+After a rename, GC removed a live lock. A reply missed its sender after a
+rename, and a pending request disappeared from the prompt after an ack.
+Loopback tests also exposed notification tokens in diagnostics. The
+post-tool test needed a fixture correction before it demonstrated the
+nonzero exit on a failed log write.
+
+The first mutation run missed a stale claim alias. The notification still
+found the right claim by incarnation, so the test now checks the displayed
+owner in both the claims list and the timeline.
+
+On macOS arm64 with Python 3.13.7, `python3 tests/run_mutation_checks.py`
+exited 0. The baseline passed 136 tests in 75.219 seconds and assertions
+rejected all 57 mutations. Tests and fixes ran in the same working tree.
+The SHA-256 of the executable candidate was
+`31af70835e6e54fc535468e91f35037e2fc664ba9d75b0044cb20da4b50d406b`
+(sorted relative path, NUL, file bytes, NUL for each Python file directly
+in `agentdm`, `hooks` and `tests`, plus both files in `bin`).
+
 ## 2026-09-09 — A fixture that names a number is asserting a premise it never checks
 
 AC-15 promised "JSON exceeds decoder nesting" and then sent 2,000 arrays. That
