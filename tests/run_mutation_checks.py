@@ -186,6 +186,14 @@ MUTATIONS = [
      'if False:', "test_coordination.Coordination.test_brief"),
     ("resume-inherits-ownership", "agentdm/awareness.py", '"mine": c["holder"] == inc', '"mine": True',
      "test_coordination.Coordination.test_brief"),
+    ("ignore-codex-thread", "agentdm/server.py", 'tid = codex_thread(params.get("_meta"))', 'tid = None',
+     "test_codex_binding.CodexBinding.test_first_call"),
+    ("uncorroborated-thread", "agentdm/server.py", 'turn.get("thread_id") == tid', 'True',
+     "test_codex_binding.CodexBinding.test_untrusted_input"),
+    ("pin-first-thread", "agentdm/server.py", 'len(self._codex_threads) < 2', 'len(self._codex_threads) < 1',
+     "test_codex_binding.CodexBinding.test_ambiguous"),
+    ("codex-ignores-end", "agentdm/store.py", 'if env.get("ambiguous"):', 'if True:',
+     "test_codex_binding.CodexBinding.test_hook_evidence"),
 ]
 
 

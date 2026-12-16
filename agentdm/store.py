@@ -442,6 +442,19 @@ class Store:
                     {"session_id": session_id, "source": source, "bound_at": _now(), "ended_at": None})
 
     @serialized
+    def bind_codex_threads(self, inc, threads):
+        """A second distinct thread makes a shared transport ambiguous for its lifetime."""
+        self.check_incarnation(inc)
+        path = self._p("bindings", f"{inc}.json")
+        previous = _read_json(path)
+        if previous and (previous.get("source") != "mcp:codex" or previous.get("ended_at")):
+            return
+        if len(threads) == 1:
+            self.bind_session(inc, threads[0], "mcp:codex")
+        else:
+            _write_json(path, {"source": "mcp:codex", "session_id": None, "ambiguous": list(threads)})
+
+    @serialized
     def end_session(self, inc):
         _validate_inc(inc)
         b = _read_json(self._p("bindings", f"{inc}.json")) or {"session_id": None, "source": None}
@@ -531,6 +544,13 @@ class Store:
         if not host or (rec.get("ppid_start") and host.get("ppid_start") and rec["ppid_start"] != host["ppid_start"]):
             return env
         sessions = host.get("sessions", {})
+        if env and env.get("source") == "mcp:codex":
+            # Call metadata only fills a gap. It cannot override an end or pick a sibling thread.
+            if env.get("ambiguous"):
+                return env
+            if env["session_id"] not in sessions:
+                return {"session_id": None, "ambiguous": sorted([*sessions, env["session_id"]])}
+            env = None
 
         def follow(sid):                              # walk explicit clear/resume successions to the live head
             seen = set()

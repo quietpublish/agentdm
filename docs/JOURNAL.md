@@ -2,6 +2,27 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-16 — A thread identity can arrive after initialization
+
+Codex exec on `6bb5247` emitted a thread ID to its caller but supplied no
+matching startup identity to AgentDM. Two fields on the first MCP tool
+request matched the host event. The first run of
+`python3 -m unittest discover -s tests -p test_codex_binding.py` had three
+failures in six cases. The host-end case also needed a fixture correction
+to target the server's parent PID. All six cases passed on macOS arm64
+with Python 3.9.6, 3.11.15 and 3.13.7.
+
+The [interrupted handoff](ACCEPTANCE_TRIAL_2026_12_16.md) verified the
+binding against the real Codex thread. The first observer missed its
+trigger. The repeat captured a matching MCP cancellation and the same
+Claude session resuming under a new incarnation. Both the resumed
+editor and the reviewer were blocked from taking over the stale claim.
+
+On Python 3.13.7, `python3 tests/run_mutation_checks.py` exited 0 after
+180 tests in 83.657 seconds and 89 mutations rejected by assertion.
+Executable SHA-256 for the working tree over `6bb5247`, in the ordering
+below, was `7c5fb89b8fe2e602bd7e6fc293278a50d4ed7b5ea3ebc16cd57645d09adedbc5`.
+
 ## 2026-12-15 — A release can carry a Git handoff
 
 I checked the preceding executable hash and checkpointed it locally at

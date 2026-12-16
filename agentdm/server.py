@@ -88,6 +88,17 @@ def detect_session(env):
     return None, None
 
 
+def codex_thread(meta):
+    """Recognize only the corroborated thread ID observed on Codex tool requests."""
+    if not isinstance(meta, dict):
+        return None
+    tid, turn = meta.get("threadId"), meta.get("x-codex-turn-metadata")
+    if (isinstance(tid, str) and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", tid)
+            and isinstance(turn, dict) and turn.get("thread_id") == tid):
+        return tid
+    return None
+
+
 class LineReader:
     """Newline-delimited reader over a raw fd, pollable with a timeout. No hidden read-ahead buffer sits
     between select() and the bytes, which is what lets a blocking wait notice a cancellation, another
@@ -141,6 +152,7 @@ class Server:
         self.send = send or _stdout_send
         self._cancelled = set()
         self._waiting_rid = None
+        self._codex_threads = ()
         env = os.environ if env is None else env
         # Startup owns this boundary: a host may spawn denied MCP servers anyway.
         # Match the hooks' nonempty-marker semantics before any store/identity work.
@@ -191,6 +203,8 @@ class Server:
             suffix = alias[:57] + "-" + os.urandom(3).hex()
             sys.stderr.write(f"agentdm: alias {alias!r} is held ({exc}); using {suffix!r}\n")
             reg = self.store.register(suffix, **options)
+        if self._codex_threads:
+            self.store.bind_codex_threads(reg["incarnation_id"], self._codex_threads)
         hold = PresenceHold(self.store._presence_path(reg["incarnation_id"]), reg)
         return reg, hold
 
@@ -244,6 +258,12 @@ class Server:
                     name, {"status": "refused", "reason": "a wait is already in progress"})}]}})
                 return
             try:
+                if self.store and self.family == "codex" and not self.session_id:
+                    tid = codex_thread(params.get("_meta"))
+                    if tid and tid not in self._codex_threads and len(self._codex_threads) < 2:
+                        threads = self._codex_threads + (tid,)
+                        self.store.bind_codex_threads(self.inc, threads)
+                        self._codex_threads = threads
                 payload = self.call(name, args, rid=rid)
                 if isinstance(payload, dict) and self.store is not None:
                     # Every response is a receipt: counts for this alias, never a subject or body (design note

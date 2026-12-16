@@ -33,6 +33,13 @@ retry in a disposable project. Codex exec had a live transport without a
 session binding. The next live exercise should check pre-existing edits,
 cancellation and session recovery without the operator relaying messages.
 
+### 2026-12-16 recovery update
+
+The [interrupted handoff](ACCEPTANCE_TRIAL_2026_12_16.md) exercised the
+Codex thread binding, Claude cancellation and resume, stale ownership
+and preservation of an existing edit. It used an explicit human CLI
+release inside a disposable project. The working-day gate remains open.
+
 ## Next: earn the release evidence
 
 - Complete the two-step hook pilot after the real unattended launch-path checks.

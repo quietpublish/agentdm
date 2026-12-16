@@ -152,6 +152,19 @@ the read-only CLI and explicit resume briefings.
 | A queued request, control characters in paths or damaged mail | A human runs watch or doctor | The views escape paths, omit peer text, preserve receipts and distinguish unknown counts from zero. A missing store stays absent. |
 | A session reconnects with a prior checkpoint | It requests a briefing | Pending work, prior acceptances and new releases are visible without tokens or ownership transfer. Reusing only the alias cannot inherit the acceptance history. |
 
+## Codex thread binding
+
+[Binding tests](../tests/test_codex_binding.py) exercise the MCP request
+boundary with synthetic thread IDs. The [live recovery trial](ACCEPTANCE_TRIAL_2026_12_16.md)
+compares the binding against Codex's own thread event.
+
+| Given | When | Then |
+| --- | --- | --- |
+| An unbound Codex transport | A tool request carries matching thread IDs | The first roster response is online. Repeated evidence leaves the binding file unchanged. |
+| A bound transport | A distinct thread uses the same connection | Presence becomes transport-only and remains ambiguous across alias changes. |
+| Another host, malformed metadata, tool arguments or a notification | A sender supplies identity-like data | No fallback binding is established. |
+| An explicit identity or an ended host session | Codex supplies call metadata | The explicit identity remains authoritative and an ended binding stays unavailable. |
+
 ## Red / green / negative controls
 
 New missing behavior must fail against the unchanged implementation before repair.

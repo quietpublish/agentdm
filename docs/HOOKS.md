@@ -9,6 +9,18 @@ workflow excludes both the tools and inherited hook context.
 
 ## Start with session binding
 
+Codex can supply a thread identity on the first AgentDM tool call.
+In a [live Codex CLI 0.177.3 trial](ACCEPTANCE_TRIAL_2026_12_16.md),
+the first `claim` moved a transport online without a hook. Try `who`
+for a roster check without creating a claim. This fallback
+requires a Codex transport with no explicit session ID and matching
+UUIDs in the call metadata's `threadId` and
+`x-codex-turn-metadata.thread_id`. Tool arguments do not count.
+AgentDM retains the identity evidence only. A second distinct thread
+makes the shared transport ambiguous until restart. Host session ends
+still apply. The fallback cannot provide a count before the first tool
+call or establish that a prompt hook actually ran.
+
 The session hook writes a local breadcrumb on `SessionStart` and `SessionEnd`.
 It prints no stdout. A breadcrumb is evidence for matching a transport to a
 session, not permission to label ambiguous transports online. Multiple threads
