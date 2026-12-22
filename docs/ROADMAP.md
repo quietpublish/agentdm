@@ -50,6 +50,17 @@ contributors edited the compatibility guide and committed their work.
 Claude released its claim before Codex tried to claim the file. The
 handoff was acknowledged. The intended conflict did not occur.
 
+### 2026-12-22 interoperability update
+
+The server now speaks MCP `2026-07-28` and the legacy handshake, sends the
+coordination convention as `instructions`, and names untested hosts from their
+own `clientInfo`. See the [host integration contract](INTEROP.md) and the
+[unbriefed-overlap trial](../experiments/unbriefed_overlap/README.md).
+
+Still weak: an accepted request has no completion receipt, installation needs a
+source checkout, a host without a session ID loses its mailbox on restart unless
+an alias is pinned, and there is no conformance kit another author could run.
+
 ## Next: earn the release evidence
 
 - Complete the two-step hook pilot after the real unattended launch-path checks.

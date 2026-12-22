@@ -2,6 +2,37 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-22 — The convention has to ship with the tools
+
+A review by Claude Code and Codex, each working separately, ranked the same
+gap first: the paragraph that made agents coordinate in September lived in our
+prompts, not in the product. The server sent no MCP `instructions`.
+
+In a [new trial](../experiments/unbriefed_overlap/README.md), a peer held a file
+and an ordinary prompt asked for an edit to it, without mentioning agentdm.
+On `856b579` both hosts edited the held file in 3 of 3 runs. With instructions,
+Claude Code left it alone in 3 of 3 and Codex in 1 of 3. Codex had the text in
+context but kept the tools behind a search. Opening with the action and telling
+it to look the tools up gave 6 of 6 on Codex and 3 of 3 on Claude Code. With
+the file free, 6 of 6 runs claimed, edited and released. September's lesson
+holds: the wording decides.
+
+Other gaps found by running things rather than reading them:
+
+- Claude Code 2.1.356 and Codex 0.179.0 already open with `server/discover`
+  from MCP `2026-07-28`. We were reached only through their legacy fallback.
+- Each tool call re-read the whole mailbox under the project lock. In a copy
+  of a real store, one 400-message mailbox cost 7 to 12 seconds per call on a
+  busy machine. With a header index it costs about 0.02 to 0.03 seconds.
+- `if_clean=true` recorded an unguarded claim, and `src/**` guarded nothing.
+- A request acknowledged before a crash could never be answered.
+
+Codex reviewed the change and reproduced nine defects. Seven were fixed with
+tests that failed first. One needs a forged index, which the trust model does
+not defend against. One, two clients sharing a process, is documented as
+unsupported. A stricter argument check had also quietly hollowed out an older
+outcome test. Only the mutation run noticed.
+
 ## 2026-12-16 — A thread identity can arrive after initialization
 
 Codex exec on `6bb5247` emitted a thread ID to its caller but supplied no
