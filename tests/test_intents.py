@@ -53,8 +53,11 @@ class IntentAcceptance(AcceptanceCase):
         unfetched = StdioPeer.payload(sender.response(3))["message_id"]
         for rid, (tool, mid) in enumerate((("accept", note_mid), ("decline", note_mid),
                                            ("accept", unfetched), ("decline", unfetched)), 4):
-            receiver.call(rid, tool, message_id=mid, reason="x", note="x")
-            self.assertTrue(receiver.response(rid)["result"].get("isError"), (tool, mid))
+            # Only the argument each tool declares: a schema refusal would hide the outcome rule under test.
+            receiver.call(rid, tool, message_id=mid, **{"note" if tool == "accept" else "reason": "x"})
+            result = receiver.response(rid)["result"]
+            self.assertTrue(result.get("isError"), (tool, mid))
+            self.assertNotIn("argument", result["content"][0]["text"])
         for rid, mid in ((8, note_mid), (9, unfetched)):
             sender.call(rid, "status", message_id=mid)
             self.assertNotIn("outcome", StdioPeer.payload(sender.response(rid)))
@@ -192,7 +195,7 @@ class AwarenessAcceptance(AcceptanceCase):
         r = StdioPeer.payload(alpha.response(4))
         self.assertEqual(r["peer"], {"alias": "nobody", "presence": "unknown", "availability": None})
         alpha.call(5, "wait", timeout_s=0, from_alias="beta", message_id="<not-a-message@agentdm>")
-        self.assertEqual(StdioPeer.payload(alpha.response(5))["request"]["state"], "queued")
+        self.assertEqual(StdioPeer.payload(alpha.response(5))["request"]["state"], "unknown")
         alpha.call(6, "wait", timeout_s=0)
         self.assertNotIn("peer", StdioPeer.payload(alpha.response(6)))
 

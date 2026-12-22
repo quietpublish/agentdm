@@ -213,6 +213,13 @@ and [cancellation](https://modelcontextprotocol.io/specification/2025-06-18/basi
 Malformed input must not kill the local transport; invalid notifications do not
 earn responses or operation authority.
 
+## Interoperability
+
+`tests/test_interop.py` (IO-01 to IO-22) covers both MCP eras, shipped
+instructions, host naming, argument checks, claim paths and wildcards, receipts
+for missing messages, recovery after a crash, inbox paging and the header index.
+IO-18 to IO-22 came from a cross-family review and failed before their repair.
+
 ## Gates this suite cannot replace
 
 - The two real darker launch paths must dispatch the installed hooks inertly

@@ -23,6 +23,7 @@ names and path placeholders. Known limitations belong here, not only in a journa
 ## Contributor and maintainer references
 
 - [Contributing](../CONTRIBUTING.md): TDD workflow and verification commands.
+- [Host integration contract](INTEROP.md): what a host must provide, and what was observed for each one.
 - [Executable test contract](TEST_CONTRACT.md): Given/When/Then scenarios.
 - [Acceptance trial](ACCEPTANCE_TRIAL.md): operator-owned live evidence protocol.
 - [Darker documentation session 2026-12-16](WORKING_SESSION_2026_12_16.md) records a direct handoff and why the planned conflict did not occur.

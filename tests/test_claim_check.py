@@ -144,7 +144,7 @@ class ClaimCheck(AcceptanceCase):
         schema = next(t for t in tools if t["name"] == "claim")["inputSchema"]
         self.assertNotIn("if_clear", schema["required"])
         self.assertIs(schema["properties"]["if_clear"]["default"], False)
-        for rid, options in ((3, {}), (4, {"if_clear": False})):
+        for rid, options, added in ((3, {}, set()), (4, {"if_clear": False}, {"overlaps"})):
             result = self.call(peer, rid, "claim", paths=["src/x"], **options)
-            self.assertEqual(set(result), {"claim_id", "awareness"})
+            self.assertEqual(set(result), {"claim_id", "awareness"} | added)
         self.assertEqual(len(self.call(peer, 5, "claims")["claims"]), 2)

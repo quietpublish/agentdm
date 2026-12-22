@@ -56,6 +56,12 @@ def _path_parts(path):
     return tuple(parts)
 
 
+def _mail_order(name):
+    """Delivery order from a Maildir name. Its microseconds are not zero-padded, so text order is wrong."""
+    stamp = re.match(r"(\d+)\.M(\d+)P\d+Q(\d+)", name)
+    return (*map(int, stamp.groups()), name) if stamp else (0, 0, 0, name)
+
+
 def _path_index(paths):
     """Index components once so a large batch needn't compare every pair under the project lock."""
     tree = {}
@@ -192,6 +198,7 @@ class Store:
     def __init__(self, path, project_key, common_dir, root, *, create=True):
         self.path, self.project_key, self.common_dir, self.root = path, project_key, common_dir, root
         self._local = threading.local()
+        self._indexes, self._indexed = {}, {}           # headers in memory; the names already saved on disk
         if not create:
             return
         os.makedirs(path, mode=0o700, exist_ok=True)
@@ -293,6 +300,18 @@ class Store:
         return {"incarnation_id": inc, "alias": alias, "reclaim_token": token,
                 "project_key": self.project_key, "store": self.path, "git_root": self.root,
                 "reclaimed_from": reclaimed_from}
+
+    @serialized
+    def unaddressed(self, inc):
+        """True while a spawn-time row has no chosen name and no mailbox, so moving it strands nothing."""
+        rec = self.check_incarnation(inc)
+        return bool(rec.get("provisional")) and not os.path.exists(self._p("mail", rec["alias"]))
+
+    @serialized
+    def set_family(self, inc, family):
+        rec = self.check_incarnation(inc)
+        rec["family"] = family
+        _write_json(self._p("incarnations", f"{inc}.json"), rec)
 
     @serialized
     def confirm(self, inc):
@@ -696,7 +715,53 @@ class Store:
         with os.scandir(self._p("mail")) as entries:
             return sorted(e.name for e in entries if e.is_dir(follow_symlinks=False))
 
+    # Delivered mail never changes, so the few headers that counts need are read from disk once. The index is
+    # a cache: rebuildable, matched on size and mtime, written only by inbox, and ignored if unreadable.
+    INDEX = ".agentdm-index.json"
+    HEADERS = {"message_id": "Message-ID", "from": "From", "kind": "X-Agentdm-Kind", "about_claim": "X-Agentdm-About-Claim"}
+
+    def _header(self, path):
+        lines = []
+        with open(path, "rb") as f:
+            for line in f:
+                if line in (b"\n", b"\r\n"):
+                    break
+                lines.append(line)
+        m = email.message_from_bytes(b"".join(lines))
+        return {key: None if m[name] is None else str(m[name]) for key, name in self.HEADERS.items()}
+
+    def _index(self, alias):
+        if alias not in self._indexes:
+            try:
+                rows = _read_json(self._p("mail", alias, self.INDEX), {})
+                self._indexes[alias] = {name: row for name, row in rows.items()
+                                        if set(row["header"]) == set(self.HEADERS) and len(row["stamp"]) == 2}
+            except (OSError, ValueError, AttributeError, KeyError, TypeError):
+                self._indexes[alias] = {}
+            self._indexed[alias] = set(self._indexes[alias])
+        return self._indexes[alias]
+
+    def _read_header(self, alias, path):
+        index, name = self._index(alias), os.path.basename(path).partition(":")[0]
+        st = os.stat(path)
+        if not os.access(path, os.R_OK):                # an indexed header must not hide unreadable mail (DM-09)
+            raise PermissionError(path)
+        stamp = [st.st_size, st.st_mtime_ns]
+        row = index.get(name)
+        if row is None or row["stamp"] != stamp:
+            row = {"stamp": stamp, "header": self._header(path)}
+            if row["header"]["message_id"]:
+                index[name] = row
+        return row["header"]
+
+    def headers(self, alias):
+        """Identity, sender, kind and claim of each message, without its subject or body."""
+        return self._scan(alias, lambda path: self._read_header(alias, path))
+
     def messages(self, alias):
+        return self._scan(alias, lambda path: self._parse(path))
+
+    def _scan(self, alias, read):
         """Scan new first. A file moved mid-scan must be present in cur, and counted only once."""
         validate_alias(alias)
         seen = set()
@@ -708,7 +773,7 @@ class Store:
                 continue
             for fn in names:
                 try:
-                    m = self._parse(os.path.join(folder, fn))
+                    m = read(os.path.join(folder, fn))
                 except FileNotFoundError:
                     if sub != "new" or not os.path.isfile(self._p("mail", alias, "cur", fn + ":2,S")):
                         raise
@@ -720,11 +785,26 @@ class Store:
                     yield m
 
     def _find(self, alias, message_id):
-        return next((m for m in self.messages(alias) if m["message_id"] == message_id), None)
+        def read(path):
+            header = self._read_header(alias, path)
+            return self._parse(path) if header["message_id"] == message_id else header
+        return next((m for m in self._scan(alias, read) if m["message_id"] == message_id), None)
+
+    def inbox(self, alias, inc):
+        return self.inbox_page(alias, inc)[0]
+
+    def _settled(self, key, kind, actor):
+        """Nothing left to offer. A request that another incarnation acknowledged but never answered is still
+        open: only a fresh offer lets the successor accept or decline it."""
+        if not os.path.exists(self._p("acks", f"{key}.json")):
+            return False
+        if kind not in REQUEST_KINDS or os.path.exists(self._p("outcomes", f"{key}.json")):
+            return True
+        return _read_json(self._p("acks", f"{key}.json"))["acked_by"] == actor
 
     @serialized
-    def inbox(self, alias, inc):
-        """Return queued + offered-but-unacknowledged messages. Idempotent and replayable."""
+    def inbox_page(self, alias, inc, limit=None):
+        """Offer unsettled messages, oldest first. Replayable. Returns (messages, how many were not offered)."""
         self._actor(alias, inc)
         md = self._maildir(alias)
         new, cur = os.path.join(md._path, "new"), os.path.join(md._path, "cur")
@@ -735,25 +815,40 @@ class Store:
             except FileNotFoundError:
                 if not os.path.isfile(dest):
                     raise
-        out = []
-        for fn in sorted(os.listdir(cur)):
+        out, remaining = [], 0
+        index = self._index(alias)
+        files = sorted(os.listdir(cur), key=_mail_order)
+        rows = []
+        for fn in files:
+            header = self._read_header(alias, os.path.join(cur, fn))
+            key = _mid_key(header["message_id"])
+            rows.append((os.path.exists(self._p("outcomes", f"{key}.json")), fn, header, key))
+        rows.sort(key=lambda row: row[0])               # answered requests cannot hold up a page of open ones
+        for _, fn, header, key in rows:
+            if self._settled(key, header["kind"], inc or HUMAN):
+                continue
+            if limit is not None and len(out) >= limit:
+                remaining += 1
+                continue
             m = self._parse(os.path.join(cur, fn))
             m.pop("sender_inc", None)
-            key = _mid_key(m["message_id"])
-            if os.path.exists(self._p("acks", f"{key}.json")):
-                continue
             prior = _read_json(self._p("offers", f"{key}.json"))
             if not prior or prior["offered_to"] != (inc or HUMAN) or prior["alias"] != alias:
                 _write_json(self._p("offers", f"{key}.json"),
                             {"offered_to": inc or HUMAN, "alias": alias, "offered_at": _now(),
                              "first_offered_at": (prior or {}).get("first_offered_at") or _now()})
-            m["state"] = "offered"
+            m["state"] = "acknowledged" if os.path.exists(self._p("acks", f"{key}.json")) else "offered"
             m["previously_offered"] = prior is not None
             outcome = _read_json(self._p("outcomes", f"{key}.json"))
             if outcome:
                 m["outcome"] = outcome["outcome"]
             out.append(m)
-        return out
+        for gone in set(index) - {fn.partition(":")[0] for fn in files}:
+            del index[gone]
+        if set(index) != self._indexed[alias]:
+            _write_json(self._p("mail", alias, self.INDEX), index)
+            self._indexed[alias] = set(index)
+        return out, remaining
 
     @serialized
     def ack(self, alias, inc, message_id):
@@ -815,7 +910,19 @@ class Store:
         return {"message_id": message_id, "outcome": outcome, "reply_message_id": reply,
                 "reply_to": sender, "kind": m["kind"]}
 
+    @serialized
     def status(self, message_id):
+        """A receipt for a message that exists. A mistyped ID is unknown, never queued."""
+        receipt = self.receipt(message_id)
+        if receipt["state"] != "queued":
+            return receipt
+        exact = message_id.strip("<>")
+        if any(m["message_id"].strip("<>") == exact for alias in self._mailbox_names() for m in self.headers(alias)):
+            return receipt
+        return {"state": "unknown"}
+
+    def receipt(self, message_id):
+        """What the records say about a message already known to exist."""
         key = _mid_key(message_id)
         outcome = _read_json(self._p("outcomes", f"{key}.json"))
         extra = {"outcome": outcome} if outcome else {}
@@ -834,7 +941,7 @@ class Store:
         rows = []
         for alias in self._mailbox_names():
             for m in self.messages(alias):
-                st = self.status(m["message_id"])
+                st = self.receipt(m["message_id"])
                 when = email.utils.parsedate_to_datetime(m["date"]).astimezone(datetime.timezone.utc)
                 rows.append({"at": when, "type": "message", "id": m["message_id"], "from": m["from"],
                              "to": alias, "kind": m["kind"], "subject": m["subject"], "state": st["state"],
@@ -848,11 +955,39 @@ class Store:
         return rows
 
     # ---------------------------------------------------------------- claims
+    def _project_path(self, path):
+        """Agents often hold absolute paths. Name one inside this checkout relative to it; refuse the rest."""
+        if path.startswith("/"):
+            real = os.path.join(os.path.realpath(os.path.dirname(path.rstrip("/")) or "/"), os.path.basename(path.rstrip("/")))
+            for candidate in (os.path.normpath(path), real):
+                if candidate == self.root or candidate.startswith(self.root + "/"):
+                    return candidate[len(self.root) + 1:] or "."
+        _path_parts(path)
+        return path
+
+    def _claimable(self, path):
+        """Claims compare literally, so a trailing wildcard means its directory and any other is refused."""
+        path = self._project_path(path)
+        if "*" not in path or os.path.lexists(os.path.join(self.root, path)):
+            return path                                 # no wildcard, or a file that really has one in its name
+        path = re.sub(r"(^|/)\*{1,2}$", r"\1", path) or "."
+        if "*" in path:
+            raise AgentdmError(f"claims do not expand wildcards: claim a file or directory in the project, not {path!r}")
+        return path
+
+    def _claimed_scope(self, path):
+        """What a stored claim guards. Older servers kept wildcards as text, so widen one to the directory above it."""
+        path = self._project_path(path)
+        if "*" not in path or os.path.lexists(os.path.join(self.root, path)):
+            return path
+        parts = path.split("/")
+        return "/".join(parts[:next(i for i, part in enumerate(parts) if "*" in part)]) or "."
+
     @serialized
     def claim_conflicts(self, paths, *, viewer=None):
         """Return only overlapping paths. Stale claims and our own claims still count."""
         _validate_paths(paths)
-        requested = _path_index(paths)
+        requested = _path_index([self._claimable(p) for p in paths])
         conflicts = []
         for c in self.claims():
             if c["state"] == "released":
@@ -860,7 +995,7 @@ class Store:
             try:
                 if c.get("invalid_paths"):
                     raise AgentdmError("invalid paths")
-                matches = [path for path in c["paths"] if _overlaps(requested, path)]
+                matches = [path for path in c["paths"] if _overlaps(requested, self._claimed_scope(path))]
             except AgentdmError as exc:
                 raise AgentdmError(f"cannot compare claim {c['id']}: {exc}") from exc
             if not matches:
@@ -875,6 +1010,7 @@ class Store:
 
     def claim(self, inc, paths, branch=None, ttl_s=3600, *, if_clear=False, track_changes=False):
         _validate_paths(paths)
+        paths = [self._claimable(p) for p in paths]
         if branch is not None and not isinstance(branch, str):
             raise AgentdmError("branch must be a string")
         if type(ttl_s) not in (int, float) or not 0 < ttl_s <= sys.float_info.max:
@@ -1007,10 +1143,10 @@ class Store:
         by, unreadable = {}, []
         for alias in self._mailbox_names():
             try:
-                for m in self.messages(alias):
+                for m in self.headers(alias):
                     if not m.get("about_claim") or m["kind"] not in REQUEST_KINDS:
                         continue
-                    st = self.status(m["message_id"])
+                    st = self.receipt(m["message_id"])
                     by.setdefault(m["about_claim"], []).append({
                         "message_id": m["message_id"], "from": m["from"].rpartition("/")[2].rpartition("@")[0],
                         "kind": m["kind"], "state": st["state"], "outcome": (st.get("outcome") or {}).get("outcome")})

@@ -1,0 +1,56 @@
+# Host integration contract
+
+[Documentation index](README.md) · [Getting started](GETTING_STARTED.md) · [Trust model](TRUST_MODEL.md)
+
+What a coding-agent host needs in order to coordinate through agentdm, and what
+has actually been observed for each one. No host-specific code is required.
+
+## What the host provides
+
+1. **Launch** `bin/agentdm-server` over stdio, with the project as its working
+   directory or in `AGENTDM_PROJECT_DIR`.
+2. **Speak MCP.** Both eras are answered on the same process:
+
+   | Client | How it starts | Versions |
+   | --- | --- | --- |
+   | Current | `server/discover`, then `_meta` on every request | `2026-07-28` |
+   | Legacy | `initialize` handshake | `2025-11-25`, `2025-06-18`, `2024-11-05` |
+
+3. **Name itself** in `clientInfo.name`. When process detection does not
+   recognise the host, agentdm uses that name for the family and the generated
+   alias. It is a self-reported label and grants nothing.
+4. **Show the server's `instructions` to the model.** They carry the
+   coordination convention.
+
+## What makes a session dependable
+
+- **One server process per session.** Identity and claim ownership belong to the
+  process. Two clients sharing one stdio server share its name and can release
+  each other's claims. MCP `2026-07-28` leaves room for that, so do not do it.
+- **A stable name.** Set `AGENTDM_ALIAS`, or have the agent call `register`.
+  Without either, a host that supplies no session ID gets a new alias, and
+  so a new mailbox, on each start.
+- **A session identity.** Set `AGENTDM_SESSION_ID` where the host can. Without
+  it the roster honestly reads `transport-only`. Messages and claims still work.
+- **A tool timeout above 55 seconds**, the longest single `wait`.
+
+## Errors
+
+An unknown tool is a JSON-RPC error, `-32602`. A bad or misspelled argument is a
+tool result with `isError: true` that names the argument, so the model can fix
+its call. An unsupported modern version is `-32022` with the supported list.
+
+## Observed hosts
+
+Captured on 2026-12-22, macOS, by logging the wire between each host and the server.
+
+| Host | Names itself | Era used | Instructions reach the model | Unbriefed agent respects a claim |
+| --- | --- | --- | --- | --- |
+| Claude Code 2.1.356 | `claude-code` | `2026-07-28` | Yes | 3 of 3 |
+| Codex 0.179.0 | `codex-mcp-client` | `2026-07-28` | Yes; the tools sit behind a tool search | 6 of 6 |
+| Cursor agent 2026.08.25 | `Cursor` | `2025-11-25` | Not tested | Not tested; it connects and lists the tools |
+| Gemini CLI | Not observed | Not observed | Not tested | Not tested |
+
+The last column comes from the [unbriefed-overlap trial](../experiments/unbriefed_overlap/README.md).
+These are small samples of one simple task. They show the convention reaches the
+model and changes what it does, not how often it would hold over a working day.

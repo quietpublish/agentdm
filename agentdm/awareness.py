@@ -17,7 +17,7 @@ def unread_count(store, alias, from_alias=None):
         validate_alias(from_alias)
     try:
         n = 0
-        for m in store.messages(alias):
+        for m in store.headers(alias):
             sender = str(m["from"] or "").rpartition("/")[2]
             if from_alias is not None and sender != from_alias + "@agentdm":
                 continue
@@ -32,7 +32,7 @@ def unread_count(store, alias, from_alias=None):
 def pending_requests(store, alias):
     """Request-kind messages addressed to alias with no outcome yet, offered or not."""
     try:
-        return sum(1 for m in store.messages(alias) if m["kind"] in REQUEST_KINDS
+        return sum(1 for m in store.headers(alias) if m["kind"] in REQUEST_KINDS
                    and not os.path.exists(store._p("outcomes", f"{_mid_key(m['message_id'])}.json")))
     except Exception as exc:
         raise AgentdmError(f"mailbox read failure for {alias}: {type(exc).__name__}") from exc
@@ -107,10 +107,10 @@ def briefing(store, inc, since=None):
         owners.add(prior)
         prior = store.incarnation(prior).get("reclaimed_from")
     pending, accepted, claims, releases = [], [], [], []
-    for m in store.messages(alias):
+    for m in store.headers(alias):
         if m["kind"] not in REQUEST_KINDS:
             continue
-        st = store.status(m["message_id"])
+        st = store.receipt(m["message_id"])
         outcome = st.get("outcome")
         request = {"message_id": m["message_id"], "kind": m["kind"], "state": st["state"],
                    "about_claim": m.get("about_claim")}

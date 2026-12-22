@@ -75,7 +75,9 @@ class GitHandoff(AcceptanceCase):
         base = self.commit()
         (self.f / "*").unlink()
         self.commit()
+        (self.f / "*").write_text("an existing file keeps its literal name")
         cid = self.call(self.a, "claim", paths=["src/*"], track_changes=True)["claim_id"]
+        (self.f / "*").unlink()
         self.git("checkout", "--detach", base)
         for name in ("*", "extra"):
             (self.f / name).write_text("new")
@@ -132,7 +134,7 @@ class GitHandoff(AcceptanceCase):
         done = self.call(self.b, "wait", claim_id=cid, timeout_s=0)["claim"]
         self.assertTrue(done["changes"]["truncated"])
         self.assertEqual(len(done["changes"]["dirty_after"]), 50)
-        self.assertNotIn("changes", self.call(self.b, "claims")["claims"][0])
+        self.assertNotIn("changes", self.call(self.b, "claims", all=True)["claims"][0])
 
     def test_invalid(self):
         for rid, opts in enumerate((dict(track_changes=1, paths=["src"]),

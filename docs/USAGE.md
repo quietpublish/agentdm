@@ -6,6 +6,7 @@
 
 | Receipt | Observable event | What it does not prove |
 | --- | --- | --- |
+| `unknown` | No mailbox in this project holds that Message-ID | Anything about delivery: check the ID |
 | `queued` | Mail is stored for the recipient | The recipient has fetched it |
 | `offered` | The server fetched it for an inbox response | The host received it or the model understood it |
 | `acknowledged` | The recipient explicitly called `ack` | The requested work was completed, or the request was accepted |
@@ -14,6 +15,11 @@
 An inbox fetch returns queued and offered-but-unacknowledged mail. If a response
 is lost, fetching again replays the message. An unread count or `wait` never
 offers mail. Use the Message-ID for receipts, not a subject or timestamp.
+
+`inbox` returns the oldest 25 messages by default and says how many more are
+waiting. Those stay `queued`. If a session acknowledged a request and ended
+without answering it, the next session under that alias is offered it again,
+so it can still accept or decline.
 
 ## Kinds declare intent
 
@@ -51,14 +57,14 @@ the per-response counts, so no peer can nag through it.
 | `whoami(brief, since)` | Inspect identity, binding and resolved store. Use `brief=true` for a [resume briefing](#resume-a-session) |
 | `who(all)` | List the project roster; `all=true` includes hidden historical rows |
 | `send(to, subject, body, kind, in_reply_to, about_claim)` | Queue addressed mail; optional kind is note, question, handoff, review-request, claim or ack; `about_claim` names the claim a request concerns |
-| `inbox` | Explicitly fetch messages, framed as untrusted data; requests are marked `expects_outcome` |
+| `inbox(limit)` | Explicitly fetch messages, oldest first, framed as untrusted data; requests are marked `expects_outcome` |
 | `ack(message_id)` | Acknowledge a message after reading; not acceptance |
 | `accept(message_id, note)` | Answer an offered request: outcome receipt plus a reply to the sender |
 | `decline(message_id, reason)` | Refuse an offered request: outcome receipt plus a reply to the sender |
 | `status(message_id)` | Inspect a message receipt and, for a request, its outcome |
 | `wait(timeout_s, from_alias, message_id, claim_id)` | Wait for pending mail, optionally from an exact alias, or supply only `claim_id` and an optional timeout to [wait for release](#wait-for-release) |
 | `claim(paths, branch, ttl_s, if_clear, track_changes)` | Set `if_clear=true` to check for overlap before recording ownership. Optionally [capture a Git handoff](#capture-a-git-handoff) |
-| `claims` | Read held, stale and released claims, the requests about each, and whether each is contested |
+| `claims(all)` | Read held and stale claims (`all=true` adds released ones), the requests about each, and whether each is contested |
 | `release(claim_id)` | Explicitly release one's own claim |
 
 Aliases contain up to 64 lowercase letters, digits, dots, underscores or hyphens,
@@ -159,6 +165,17 @@ Here is a short convention you can give both agents.
 > you plan to change. Check for `status=claimed`. If a peer holds an overlap,
 > coordinate within the current task and retry after release. Ask me about
 > stale claims. Release your own claims when finished.
+
+Connected hosts receive this convention from the server as MCP `instructions`.
+Your own instructions and the project's take precedence over it. A host may
+still leave them out of the model's context, so check with a first session.
+
+### Paths
+
+Name files and directories relative to the project root. An absolute path
+inside the checkout is stored in its relative form. Any other absolute path
+is refused. Claims compare names literally: `src/**` means the directory
+`src`, and other wildcards are refused unless a file really has that name.
 
 ### Check and claim in one call
 

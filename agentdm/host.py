@@ -1,5 +1,6 @@
 """Shared host identification for stdio startup and session breadcrumbs."""
 import os
+import re
 import shlex
 import subprocess
 
@@ -54,3 +55,19 @@ def host_family(pid):
         script = _entry_script(args[1:])
         exe = os.path.basename(script).removesuffix(".js")
     return FAMILIES.get(exe)
+
+
+def client_family(info):
+    """A display family from MCP clientInfo, so a host nobody tested still gets a readable name.
+
+    Self-reported, so it only fills a gap process detection left; it is a label, never authority.
+    """
+    name = info.get("name") if isinstance(info, dict) else None
+    if not isinstance(name, str):
+        return None
+    slug = re.sub(r"[^a-z0-9._-]+", "-", name[:200].lower()).strip("-._")[:40].strip("-._")
+    for family in FAMILIES.values():
+        if slug == family or slug.startswith(family + "-"):
+            return family
+    slug = slug[:-len("-mcp-client")] if slug.endswith("-mcp-client") else slug
+    return None if slug in ("", "human", "unknown") else slug

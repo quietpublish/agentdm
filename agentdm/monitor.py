@@ -2,7 +2,7 @@
 import json
 import sys
 import time
-from .store import AgentdmError, ALIAS_RE, _mid_key
+from .store import AgentdmError, ALIAS_RE, REQUEST_KINDS, _mid_key
 
 
 def _diagnosis(store, row):
@@ -24,12 +24,12 @@ def _diagnosis(store, row):
 def _mail(store, alias):
     """Collect only receipt metadata in one mailbox pass. Never print peer text."""
     unread, requests = 0, []
-    for message in store.messages(alias):
+    for message in store.headers(alias):
         mid = message["message_id"]
-        status = store.status(mid)
+        status = store.receipt(mid)
         if status["state"] != "acknowledged":
             unread += 1
-        if message["expects_outcome"] and not status.get("outcome"):
+        if message["kind"] in REQUEST_KINDS and not status.get("outcome"):
             sender = str(message["from"]).rpartition("/")[2].rpartition("@")[0]
             sender = sender if ALIAS_RE.fullmatch(sender) else "?"
             requests.append(f"  {_mid_key(mid)[:8]:8}  {sender} -> {alias}  {message['kind']}  {status['state']}")

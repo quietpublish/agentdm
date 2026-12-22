@@ -397,7 +397,7 @@ class T11ServerRobustness(Base):
         rpc({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "send", "arguments": {"to": "nobody", "subject": "s", "body": "b"}}})
         wait(4)
         self.assertEqual(out[1]["error"]["code"], -32601)
-        self.assertTrue(out[2]["result"]["isError"])
+        self.assertEqual(out[2]["error"]["code"], -32602)              # MCP: an unknown tool is a protocol error
         self.assertTrue(out[3]["result"]["isError"])
         self.store.rename_alias("srv2", "renamed")           # the human names the session from outside
         rpc({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "whoami", "arguments": {}}})

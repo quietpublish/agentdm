@@ -130,19 +130,20 @@ class Hardening(AcceptanceCase):
         inc = self.register("worker")
         cid = self.s.claim(inc, ["x"])
         mid = self.s.send("human", None, "worker", "s", "b", "claim", about_claim=cid)
-        parse = self.s._parse
         new = next((self.root / "mail/worker/new").iterdir())
         cur = new.parent.parent / "cur" / (new.name + ":2,S")
 
-        def move(path):
-            if Path(path) == new:
-                if before:
+        def moving(parse):
+            def move(path):
+                if Path(path) == new:
+                    if before:
+                        new.rename(cur)
+                        return parse(path)
+                    message = parse(path)
                     new.rename(cur)
-                    return parse(path)
-                message = parse(path)
-                new.rename(cur)
-                return message
-            return parse(path)
+                    return message
+                return parse(path)
+            return move
 
         for before in (False, True):
             for scan in (lambda: unread_count(self.s, "worker"), lambda: pending_requests(self.s, "worker"),
@@ -150,7 +151,9 @@ class Hardening(AcceptanceCase):
                          lambda: sum(row["id"] == mid for row in self.s.timeline())):
                 if cur.exists():
                     cur.rename(new)
-                with patch.object(self.s, "_parse", move):
+                self.s._indexes.clear()  # an indexed header would never reach the moving file
+                with patch.object(self.s, "_parse", moving(self.s._parse)), \
+                        patch.object(self.s, "_header", moving(self.s._header)):
                     self.assertEqual(scan(), 1)
         self.assertEqual(self.s.status(mid)["state"], "queued")
 
@@ -286,7 +289,7 @@ class Hardening(AcceptanceCase):
         peer.send({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "who", "arguments": None}})
         self.assertIn("result", peer.response(2))
         peer.send({"jsonrpc": "2.0", "id": 3, "method": "initialize", "params": {"protocolVersion": {}}})
-        self.assertEqual(peer.response(3)["result"]["protocolVersion"], "2025-06-18")
+        self.assertEqual(peer.response(3)["result"]["protocolVersion"], "2025-11-25")
         self.cli("send", "human", "s", "please", "pass", "--kind", "note", "here")
         self.assertIn("please pass --kind note here", self.cli("inbox").stdout)
 
