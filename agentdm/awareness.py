@@ -11,31 +11,31 @@ CLAIMS_SENTENCE = ("If a peer's request concerns paths you have claimed, answeri
 
 
 @serialized
-def unread_count(store, alias, from_alias=None):
-    """Count without offering. A failed read is unavailable, never zero (DM-09)."""
+def counts(store, alias, from_alias=None):
+    """Unread messages and requests with no outcome yet, offered or not, in one pass that offers nothing.
+    A failed read is unavailable, never zero (DM-09)."""
     if from_alias is not None:
         validate_alias(from_alias)
     try:
-        n = 0
+        unread = pending = 0
         for m in store.headers(alias):
             sender = str(m["from"] or "").rpartition("/")[2]
             if from_alias is not None and sender != from_alias + "@agentdm":
                 continue
-            if not os.path.exists(store._p("acks", f"{_mid_key(m['message_id'])}.json")):
-                n += 1
-        return n
+            receipt = f"{_mid_key(m['message_id'])}.json"
+            unread += not os.path.exists(store._p("acks", receipt))
+            pending += m["kind"] in REQUEST_KINDS and not os.path.exists(store._p("outcomes", receipt))
+        return {"unread": unread, "pending_requests": pending}
     except Exception as exc:
         raise AgentdmError(f"mailbox read failure for {alias}: {type(exc).__name__}") from exc
 
 
-@serialized
+def unread_count(store, alias, from_alias=None):
+    return counts(store, alias, from_alias)["unread"]
+
+
 def pending_requests(store, alias):
-    """Request-kind messages addressed to alias with no outcome yet, offered or not."""
-    try:
-        return sum(1 for m in store.headers(alias) if m["kind"] in REQUEST_KINDS
-                   and not os.path.exists(store._p("outcomes", f"{_mid_key(m['message_id'])}.json")))
-    except Exception as exc:
-        raise AgentdmError(f"mailbox read failure for {alias}: {type(exc).__name__}") from exc
+    return counts(store, alias)["pending_requests"]
 
 
 def holds_claim(store, inc):
@@ -49,7 +49,7 @@ def envelope(store, alias, inc):
     try:
         with store.locked():
             alias = store.check_incarnation(inc)["alias"]
-            env = {"unread": unread_count(store, alias), "pending_requests": pending_requests(store, alias)}
+            env = counts(store, alias)
             if env["pending_requests"] and holds_claim(store, inc):
                 env["note"] = CLAIMS_SENTENCE
     except (AgentdmError, OSError, ValueError, KeyError):
@@ -76,8 +76,8 @@ def unread_for_session(store, session_id):
         return {"status": "unavailable", "reason": "ambiguous: %d transports bound to this session" % len(matches)}
     alias, inc = matches[0]
     try:
-        return {"status": "ok", "alias": alias, "incarnation_id": inc, "unread": unread_count(store, alias),
-                "pending_requests": pending_requests(store, alias), "holds_claim": holds_claim(store, inc)}
+        return {"status": "ok", "alias": alias, "incarnation_id": inc, **counts(store, alias),
+                "holds_claim": holds_claim(store, inc)}
     except AgentdmError as exc:
         return {"status": "unavailable", "reason": str(exc)}
 

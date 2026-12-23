@@ -123,6 +123,11 @@ def _write_json(path, obj, *, exclusive=False):
             pass
 
 
+def _validate_family(family):
+    if not isinstance(family, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}", family):
+        raise AgentdmError("invalid agent family")
+
+
 def validate_alias(alias, *, allow_human=True):
     if not isinstance(alias, str) or not ALIAS_RE.fullmatch(alias) or (not allow_human and alias == HUMAN):
         raise AgentdmError(f"bad alias: {alias!r}")
@@ -267,8 +272,7 @@ class Store:
         validate_alias(alias, allow_human=False)
         if availability not in AVAILABILITY:
             raise AgentdmError("availability must be accepting|busy|unattended")
-        if not isinstance(family, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}", family):
-            raise AgentdmError("invalid agent family")
+        _validate_family(family)
         if reclaim_token is not None and not isinstance(reclaim_token, str):
             raise AgentdmError("invalid reclaim token")
         if ppid and ppid_start is None:
@@ -309,6 +313,7 @@ class Store:
 
     @serialized
     def set_family(self, inc, family):
+        _validate_family(family)
         rec = self.check_incarnation(inc)
         rec["family"] = family
         _write_json(self._p("incarnations", f"{inc}.json"), rec)
@@ -718,7 +723,8 @@ class Store:
     # Delivered mail never changes, so the few headers that counts need are read from disk once. The index is
     # a cache: rebuildable, matched on size and mtime, written only by inbox, and ignored if unreadable.
     INDEX = ".agentdm-index.json"
-    HEADERS = {"message_id": "Message-ID", "from": "From", "kind": "X-Agentdm-Kind", "about_claim": "X-Agentdm-About-Claim"}
+    HEADERS = {"message_id": "Message-ID", "from": "From", "kind": "X-Agentdm-Kind", "about_claim": "X-Agentdm-About-Claim",
+               "sender_inc": "X-Agentdm-From-Incarnation"}
 
     def _header(self, path):
         lines = []
@@ -759,7 +765,7 @@ class Store:
         return self._scan(alias, lambda path: self._read_header(alias, path))
 
     def messages(self, alias):
-        return self._scan(alias, lambda path: self._parse(path))
+        return self._scan(alias, self._parse)
 
     def _scan(self, alias, read):
         """Scan new first. A file moved mid-scan must be present in cur, and counted only once."""
@@ -815,21 +821,16 @@ class Store:
             except FileNotFoundError:
                 if not os.path.isfile(dest):
                     raise
-        out, remaining = [], 0
+        out, rows = [], []
         index = self._index(alias)
         files = sorted(os.listdir(cur), key=_mail_order)
-        rows = []
         for fn in files:
             header = self._read_header(alias, os.path.join(cur, fn))
             key = _mid_key(header["message_id"])
-            rows.append((os.path.exists(self._p("outcomes", f"{key}.json")), fn, header, key))
+            if not self._settled(key, header["kind"], inc or HUMAN):
+                rows.append((os.path.exists(self._p("outcomes", f"{key}.json")), fn, key))
         rows.sort(key=lambda row: row[0])               # answered requests cannot hold up a page of open ones
-        for _, fn, header, key in rows:
-            if self._settled(key, header["kind"], inc or HUMAN):
-                continue
-            if limit is not None and len(out) >= limit:
-                remaining += 1
-                continue
+        for _, fn, key in rows[:limit]:
             m = self._parse(os.path.join(cur, fn))
             m.pop("sender_inc", None)
             prior = _read_json(self._p("offers", f"{key}.json"))
@@ -848,7 +849,7 @@ class Store:
         if set(index) != self._indexed[alias]:
             _write_json(self._p("mail", alias, self.INDEX), index)
             self._indexed[alias] = set(index)
-        return out, remaining
+        return out, len(rows) - len(out)
 
     @serialized
     def ack(self, alias, inc, message_id):
@@ -965,11 +966,15 @@ class Store:
         _path_parts(path)
         return path
 
+    def _has_wildcard(self, path):
+        """False for a file that really has one in its name."""
+        return "*" in path and not os.path.lexists(os.path.join(self.root, path))
+
     def _claimable(self, path):
         """Claims compare literally, so a trailing wildcard means its directory and any other is refused."""
         path = self._project_path(path)
-        if "*" not in path or os.path.lexists(os.path.join(self.root, path)):
-            return path                                 # no wildcard, or a file that really has one in its name
+        if not self._has_wildcard(path):
+            return path
         path = re.sub(r"(^|/)\*{1,2}$", r"\1", path) or "."
         if "*" in path:
             raise AgentdmError(f"claims do not expand wildcards: claim a file or directory in the project, not {path!r}")
@@ -978,7 +983,7 @@ class Store:
     def _claimed_scope(self, path):
         """What a stored claim guards. Older servers kept wildcards as text, so widen one to the directory above it."""
         path = self._project_path(path)
-        if "*" not in path or os.path.lexists(os.path.join(self.root, path)):
+        if not self._has_wildcard(path):
             return path
         parts = path.split("/")
         return "/".join(parts[:next(i for i, part in enumerate(parts) if "*" in part)]) or "."
@@ -1042,16 +1047,19 @@ class Store:
         """Live peers whose request about these paths this session accepted, then released, and who have not claimed since.
         Reported, never enforced: a peer that no longer wants its turn must not lock the holder out."""
         alias = self.check_incarnation(inc)["alias"]
+        about = [m for m in self.headers(alias) if m["about_claim"] and m["kind"] in REQUEST_KINDS]
+        if not about:                                   # the usual case, before reading every claim ever recorded
+            return []
         requested = _path_index([self._claimable(p) for p in paths])
         claims = {c["id"]: c for c in self.claims() if not c.get("invalid_paths")}
         waiting = []
-        for m in self.headers(alias):
-            c = claims.get(m.get("about_claim"))
-            if (c is None or m["kind"] not in REQUEST_KINDS or c["holder"] != inc or c["state"] != "released"
+        for m in about:
+            c = claims.get(m["about_claim"])
+            if (c is None or c["holder"] != inc or c["state"] != "released"
                     or (self.receipt(m["message_id"]).get("outcome") or {}).get("outcome") != "accepted"):
                 continue
             matches = [p for p in c["paths"] if _overlaps(requested, self._claimed_scope(p))]
-            peer = self._find(alias, m["message_id"])["sender_inc"]
+            peer = m["sender_inc"]
             if not matches or peer == HUMAN or not self.presence_alive(peer):
                 continue
             offered = _path_index([self._claimed_scope(p) for p in c["paths"]])

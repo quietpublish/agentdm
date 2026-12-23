@@ -34,8 +34,11 @@ class Interop(AcceptanceCase):
         s.handle_line(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}))
         return out.pop()
 
+    def text(self, s, tool, **arguments):
+        return self.rpc(s, "tools/call", name=tool, arguments=arguments)["result"]["content"][0]["text"]
+
     def tool(self, s, tool, **arguments):
-        return json.loads(self.rpc(s, "tools/call", name=tool, arguments=arguments)["result"]["content"][0]["text"])
+        return json.loads(self.text(s, tool, **arguments))
 
     def refusal(self, s, tool, **arguments):
         result = self.rpc(s, "tools/call", name=tool, arguments=arguments)["result"]
@@ -208,15 +211,15 @@ class Interop(AcceptanceCase):
         mid = first.store.send("human", None, "worker", "s", "b", "question")
         self.rpc(first, "tools/call", name="inbox", arguments={})
         self.tool(first, "ack", message_id=mid)
-        self.assertIn("0 message(s)", self.rpc(first, "tools/call", name="inbox", arguments={})["result"]["content"][0]["text"])
+        self.assertIn("0 message(s)", self.text(first, "inbox"))
         first.hold.close()
         second = self.server(AGENTDM_ALIAS="worker")
         for _ in range(2):  # replayable until the successor acts
-            text = self.rpc(second, "tools/call", name="inbox", arguments={})["result"]["content"][0]["text"]
+            text = self.text(second, "inbox")
             self.assertIn(mid, text)
         self.assertEqual(second.store.status(mid)["state"], "acknowledged")
         self.assertEqual(self.tool(second, "accept", message_id=mid)["outcome"], "accepted")
-        self.assertIn("0 message(s)", self.rpc(second, "tools/call", name="inbox", arguments={})["result"]["content"][0]["text"])
+        self.assertIn("0 message(s)", self.text(second, "inbox"))
 
     def test_io13_a_missing_message_is_unknown_not_queued(self):
         """Given a mistyped ID; when status or wait asks; then neither calls it queued."""
@@ -264,7 +267,7 @@ class Interop(AcceptanceCase):
         """Given a backlog; when inbox has a limit; then the oldest arrive, the rest stay queued and counted."""
         s = self.server(AGENTDM_ALIAS="busy")
         mids = [s.store.send("human", None, "busy", "s%d" % n, "b") for n in range(4)]
-        text = self.rpc(s, "tools/call", name="inbox", arguments={"limit": 3})["result"]["content"][0]["text"]
+        text = self.text(s, "inbox", limit=3)
         self.assertIn("1 more", text)
         self.assertEqual([s.store.status(m)["state"] for m in mids], ["offered"] * 3 + ["queued"])
 
@@ -316,7 +319,7 @@ class Interop(AcceptanceCase):
         """Given two requests and a page of one; when the first is answered; then the second is offered next."""
         s = self.server(AGENTDM_ALIAS="busy")
         first, second = [s.store.send("human", None, "busy", "s", "b", "question") for _ in range(2)]
-        page = lambda: self.rpc(s, "tools/call", name="inbox", arguments={"limit": 1})["result"]["content"][0]["text"]
+        page = lambda: self.text(s, "inbox", limit=1)
         self.assertIn(first, page())
         self.tool(s, "accept", message_id=first)
         self.assertIn(second, page())

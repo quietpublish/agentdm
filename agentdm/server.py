@@ -9,8 +9,8 @@ from .store import (resolve_store, AgentdmError, AliasHeld, ClaimConflict, Super
 from . import notify
 from .presence import PresenceHold
 from .awareness import unread_count, envelope, briefing
-from .protocol import (InvalidMessage, InvalidToolNumber, decode_message, valid_request_id, modern_request,
-                       argument_error, LEGACY_VERSIONS, META, MODERN_VERSION, UNSUPPORTED_VERSION)
+from .protocol import (InvalidMessage, InvalidToolNumber, decode_message, valid_request_id,
+                       argument_error, LEGACY_VERSIONS, META, MODERN_VERSION)
 
 _EOF = object()  # A blank line is data, not proof that the host closed its pipe.
 
@@ -206,7 +206,6 @@ class Server:
         self.ppid = os.getppid()
         self.family = detect_family(env, self.ppid)
         self.session_id, self.session_source = detect_session(env)
-        self.alias_pinned = bool(env.get("AGENTDM_ALIAS"))
         alias = env.get("AGENTDM_ALIAS") or self._generated_alias()
         self.requested_alias = alias
         # Spawn-time registration is PROVISIONAL unless the operator pinned an alias: presence is visible
@@ -231,7 +230,7 @@ class Server:
             with self.store.locked():
                 self.reg["alias"] = self.store.check_incarnation(self.inc)["alias"]
                 self.family = family
-                if self.alias_pinned or self._acted or not self.store.unaddressed(self.inc):
+                if self._acted or not self.store.unaddressed(self.inc):
                     self.store.set_family(self.inc, family)
                 else:
                     self.requested_alias = self._generated_alias()
@@ -289,28 +288,19 @@ class Server:
             return
         except InvalidMessage as exc:
             if exc.request_id is not None:
-                self.send({"jsonrpc": "2.0", "id": exc.request_id, "error": {
-                    "code": exc.code, "message": str(exc)}})
+                error = {"code": exc.code, "message": str(exc)}
+                if exc.data is not None:
+                    error["data"] = exc.data
+                self.send({"jsonrpc": "2.0", "id": exc.request_id, "error": error})
             return
         if message is None:
             return
-        method, rid, params = message.method, message.request_id, message.params
+        method, rid, params, modern = message.method, message.request_id, message.params, message.modern
         if method == "notifications/cancelled":
             target = params.get("requestId")
             if (valid_request_id(target) and self._waiting_rid is not None
                     and target == self._waiting_rid):
                 self._cancelled.add(target)
-            return
-        try:
-            modern = modern_request(params)
-            if method == "server/discover" and not modern:
-                raise InvalidMessage(None, f"server/discover needs _meta {META}protocolVersion", -32602)
-        except InvalidMessage as exc:
-            error = {"code": exc.code, "message": str(exc)}
-            if exc.code == UNSUPPORTED_VERSION:
-                error["data"] = {"supported": [MODERN_VERSION],
-                                 "requested": params["_meta"][META + "protocolVersion"]}
-            self.send({"jsonrpc": "2.0", "id": rid, "error": error})
             return
 
         def result(value, cacheable=False):

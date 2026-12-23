@@ -69,5 +69,5 @@ def client_family(info):
     for family in FAMILIES.values():
         if slug == family or slug.startswith(family + "-"):
             return family
-    slug = slug[:-len("-mcp-client")] if slug.endswith("-mcp-client") else slug
+    slug = slug.removesuffix("-mcp-client")
     return None if slug in ("", "human", "unknown") else slug

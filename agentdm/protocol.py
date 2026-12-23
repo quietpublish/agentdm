@@ -22,13 +22,15 @@ class Incoming:
     method: str
     request_id: Optional[RequestId]
     params: dict
+    modern: bool                                        # carries 2026-07-28 metadata
 
 
 class InvalidMessage(ValueError):
-    def __init__(self, request_id, message, code=-32600):
+    def __init__(self, request_id, message, code=-32600, data=None):
         super().__init__(message)
         self.request_id = request_id
         self.code = code
+        self.data = data
 
 
 class InvalidToolNumber(InvalidMessage):
@@ -76,7 +78,10 @@ def decode_message(line: str) -> Optional[Incoming]:
             raise InvalidMessage(rid, "tool name must be a nonempty string", -32602)
         if not isinstance(params.get("arguments", {}), dict):
             raise InvalidMessage(rid, "tool arguments must be an object", -32602)
-    return Incoming(method, rid, params)
+    modern = method != "notifications/cancelled" and _modern_request(rid, params)
+    if method == "server/discover" and not modern:
+        raise InvalidMessage(rid, f"server/discover needs _meta {META}protocolVersion", -32602)
+    return Incoming(method, rid, params, modern)
 
 
 MODERN_VERSION = "2026-07-28"                          # per-request _meta, no handshake
@@ -86,19 +91,20 @@ UNSUPPORTED_VERSION = -32022
 JSON_TYPES = {"string": str, "boolean": bool, "array": list, "object": dict, "number": (int, float), "null": type(None)}
 
 
-def modern_request(params):
+def _modern_request(rid, params):
     """True when a request carries 2026-07-28 metadata, False for a legacy one. Raises on an unusable claim."""
     meta = params.get("_meta")
     if not isinstance(meta, dict):
         return False
     if META + "protocolVersion" not in meta:
         if META + "clientCapabilities" in meta or META + "clientInfo" in meta:
-            raise InvalidMessage(None, f"_meta needs {META}protocolVersion", -32602)
+            raise InvalidMessage(rid, f"_meta needs {META}protocolVersion", -32602)
         return False
     if meta[META + "protocolVersion"] != MODERN_VERSION:
-        raise InvalidMessage(None, "Unsupported protocol version", UNSUPPORTED_VERSION)
+        raise InvalidMessage(rid, "Unsupported protocol version", UNSUPPORTED_VERSION,
+                             {"supported": [MODERN_VERSION], "requested": meta[META + "protocolVersion"]})
     if not isinstance(meta.get(META + "clientCapabilities"), dict):
-        raise InvalidMessage(None, f"_meta needs {META}clientCapabilities", -32602)
+        raise InvalidMessage(rid, f"_meta needs {META}clientCapabilities", -32602)
     return True
 
 

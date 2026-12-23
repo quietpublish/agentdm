@@ -172,18 +172,25 @@ class ClaimCheck(AcceptanceCase):
         self.assertNotIn("promised", self.call(a, 10, "claim", paths=["other.txt"], if_clear=True))
         self.assertNotIn("promised", self.call(b, 3, "claim", paths=["lib/b.py"], if_clear=True))
 
-    def test_a_promise_ends_when_kept_declined_or_abandoned(self):
-        """A peer that has had its turn, was refused, or has gone is not reported as waiting."""
-        for case in ("kept", "declined", "gone"):
-            with self.subTest(case=case):
-                self.setUp()
-                a, b = self.peer("alpha", "a"), self.peer("beta", "b")
-                self.hand_over(a, b, outcome="decline" if case == "declined" else "accept")
-                if case == "kept":
-                    cid = self.call(b, 3, "claim", paths=["lib"], if_clear=True)["claim_id"]
-                    self.call(b, 4, "release", claim_id=cid)
-                elif case == "gone":
-                    b.close()
-                result = self.call(a, 6, "claim", paths=["lib"], if_clear=True)
-                self.assertEqual(result["status"], "claimed")
-                self.assertNotIn("promised", result)
+    def assert_no_promise(self, a):
+        result = self.call(a, 6, "claim", paths=["lib"], if_clear=True)
+        self.assertEqual(result["status"], "claimed")
+        self.assertNotIn("promised", result)
+
+    def test_a_promise_ends_when_kept(self):
+        a, b = self.peer("alpha", "a"), self.peer("beta", "b")
+        self.hand_over(a, b, outcome="accept")
+        cid = self.call(b, 3, "claim", paths=["lib"], if_clear=True)["claim_id"]
+        self.call(b, 4, "release", claim_id=cid)
+        self.assert_no_promise(a)
+
+    def test_a_promise_ends_when_declined(self):
+        a, b = self.peer("alpha", "a"), self.peer("beta", "b")
+        self.hand_over(a, b, outcome="decline")
+        self.assert_no_promise(a)
+
+    def test_a_promise_ends_when_abandoned(self):
+        a, b = self.peer("alpha", "a"), self.peer("beta", "b")
+        self.hand_over(a, b, outcome="accept")
+        b.close()
+        self.assert_no_promise(a)
