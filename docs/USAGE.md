@@ -152,7 +152,8 @@ that search. The briefing grants no new release or decision authority.
 
 Before editing a shared checkout, inspect `git status` and `claims`, and read
 your inbox if that is within your authorized task. Claim the intended paths,
-checkpoint your changes and release the claim explicitly when finished.
+checkpoint your changes and release the claim explicitly when finished. Tests
+still running against those paths count as using them: release after they end.
 
 If another claim overlaps, stop and negotiate. A stale claim, unanswered message
 or offline peer does not authorize an overwrite. Claims do not prevent writes
@@ -212,6 +213,22 @@ with the suggested recipient and the conflicting ID.
 A null `request_to` means the claim is yours, is stale, or its holder
 no longer owns the alias. Check `mine` before
 retrying a lost response. Your own unreleased claims count as overlaps too.
+
+Once a person has decided a stale claim can be passed over, either they run
+`agentdm release <claim_id>` and you retry, or you claim without `if_clear`.
+Claim before editing either way, so that the next session sees you there.
+
+If you accepted a peer's request, released the paths and then claim them again
+before that peer has, the reply adds `promised`:
+
+```json
+{"status": "claimed", "claim_id": "b2c3d4e5f6a1",
+ "promised": [{"alias": "reviewer", "message_id": "<…@agentdm>", "paths": ["docs/"]}]}
+```
+
+Release and let them go first, or ask whether they still need it. It is a
+reminder, not a block: the claim is recorded. It covers live peers only, and
+does not follow you into a new session.
 
 Use literal paths relative to the repository root, even from a subdirectory.
 The comparison includes parents and descendants in either direction.

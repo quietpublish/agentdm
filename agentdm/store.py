@@ -1037,6 +1037,30 @@ class Store:
                          "since": _now(), "expires_at": time.time() + ttl_s, "released": None, **extra})
             return cid
 
+    @serialized
+    def promised(self, inc, paths):
+        """Live peers whose request about these paths this session accepted, then released, and who have not claimed since.
+        Reported, never enforced: a peer that no longer wants its turn must not lock the holder out."""
+        alias = self.check_incarnation(inc)["alias"]
+        requested = _path_index([self._claimable(p) for p in paths])
+        claims = {c["id"]: c for c in self.claims() if not c.get("invalid_paths")}
+        waiting = []
+        for m in self.headers(alias):
+            c = claims.get(m.get("about_claim"))
+            if (c is None or m["kind"] not in REQUEST_KINDS or c["holder"] != inc or c["state"] != "released"
+                    or (self.receipt(m["message_id"]).get("outcome") or {}).get("outcome") != "accepted"):
+                continue
+            matches = [p for p in c["paths"] if _overlaps(requested, self._claimed_scope(p))]
+            peer = self._find(alias, m["message_id"])["sender_inc"]
+            if not matches or peer == HUMAN or not self.presence_alive(peer):
+                continue
+            offered = _path_index([self._claimed_scope(p) for p in c["paths"]])
+            if any(o["holder"] == peer and o["since"] >= c["released"]["at"]
+                   and any(_overlaps(offered, self._claimed_scope(p)) for p in o["paths"]) for o in claims.values()):
+                continue
+            waiting.append({"alias": self.incarnation(peer)["alias"], "message_id": m["message_id"], "paths": matches})
+        return waiting
+
     def release(self, claim_id, *, by_incarnation=None, by_human=False):
         _validate_claim_id(claim_id)
         path = self._p("claims", f"{claim_id}.json")

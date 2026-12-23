@@ -26,8 +26,11 @@ INSTRUCTIONS = """\
 Before you edit any file in this Git project, call the agentdm claim tool with if_clear=true for the paths you will \
 change, even for a small edit: another agent session may be working on them, and the files alone do not show it. If the \
 agentdm tools are not listed, look them up with your tool search first.
-- status=claimed: go ahead. Call release when those edits are finished or you stop.
-- status=conflict: a peer is working there, so leave those paths alone. Send request_to a kind=claim message with about_claim set to the conflicting claim_id, call wait with that claim_id, and retry the claim once it is released. If request_to is null or the claim is stale, ask the user.
+- status=claimed: go ahead. If the reply lists promised, you accepted that peer's request and they have not had their turn: \
+release and let them go first, or ask them if they still need it. Call release when those edits, and any tests you are running \
+against them, are finished or you stop.
+- status=conflict: a peer is working there, so leave those paths alone. Send request_to a kind=claim message with about_claim set to the conflicting claim_id, call wait with that claim_id, and retry the claim once it is released. If request_to is null or the claim is stale, ask the user. If they say go ahead, claim without if_clear, then edit, unless overlaps now lists a held claim. \
+Answers go out of date: if you did other work after a conflict, claim again right before you edit.
 
 Tool results carry awareness counts. If pending_requests is above zero, call inbox when it fits your task. Answering a request about paths you have claimed is part of coordinating those claims. Use accept or decline. Accepting does not release a claim.
 
@@ -62,7 +65,8 @@ TOOLS = [
      "inputSchema": {"type": "object", "required": ["message_id"], "properties": {"message_id": {"type": "string"}, "reason": {"type": ["string", "null"]}}}},
     {"name": "claim", "description": "Declare advisory ownership of files or directories in this project. Use if_clear=true to check and claim together. "
      "Only status=claimed records a guarded claim. On conflict, inspect claim_id and request_to for negotiation. "
-     "An accepted request does not release a claim. Only the holder or human can release it.",
+     "An accepted request does not release a claim. Only the holder or human can release it. promised lists live peers "
+     "whose request for these paths you accepted and who have not claimed them since.",
      "inputSchema": {"type": "object", "required": ["paths"], "properties": {
          "paths": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
          "branch": {"type": "string"}, "ttl_s": {"type": "number", "exclusiveMinimum": 0},
@@ -443,13 +447,17 @@ class Server:
                               if_clear=guard, track_changes=a.get("track_changes", False))
             except ClaimConflict as exc:
                 return {"status": "conflict", "claim_id": None, "conflicts": exc.conflicts}
-            if guard:
-                return {"status": "claimed", "claim_id": cid}
-            try:                                            # recorded either way; say what it collides with
-                overlaps = [c for c in s.claim_conflicts(a["paths"], viewer=self.inc) if c["claim_id"] != cid]
+            extra = {}
+            try:                                            # a turn this session promised and is now taking back
+                extra["promised"] = s.promised(self.inc, a["paths"])
             except (AgentdmError, OSError, ValueError, KeyError, TypeError):
-                overlaps = "unavailable"
-            return {"claim_id": cid, **({"overlaps": overlaps} if overlaps else {})}
+                extra["promised"] = "unavailable"
+            if not guard:
+                try:                                        # recorded either way; say what it collides with
+                    extra["overlaps"] = [c for c in s.claim_conflicts(a["paths"], viewer=self.inc) if c["claim_id"] != cid]
+                except (AgentdmError, OSError, ValueError, KeyError, TypeError):
+                    extra["overlaps"] = "unavailable"
+            return {**({"status": "claimed"} if guard else {}), "claim_id": cid, **{k: v for k, v in extra.items() if v}}
         if name == "release":
             s.release(a["claim_id"], by_incarnation=self.inc); return {"released": a["claim_id"]}
         if name == "claims":

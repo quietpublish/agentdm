@@ -94,6 +94,9 @@ class Interop(AcceptanceCase):
         self.assertEqual(texts[0], texts[1])
         for phrase in ("if_clear=true", "release", "untrusted", "wait"):
             self.assertIn(phrase, texts[0])
+        # Each of these answers something a real session got wrong or was left to guess (2026-12-22 Darker trial).
+        for phrase in ("promised", "tests you are running", "without if_clear", "right before you edit"):
+            self.assertIn(phrase, texts[0])
         self.assertLessEqual(len(texts[0].encode()), 2048)
         off = self.server(AGENTDM_DISABLE="1")
         self.assertNotIn("instructions", self.initialize(off))

@@ -148,3 +148,42 @@ class ClaimCheck(AcceptanceCase):
             result = self.call(peer, rid, "claim", paths=["src/x"], **options)
             self.assertEqual(set(result), {"claim_id", "awareness"} | added)
         self.assertEqual(len(self.call(peer, 5, "claims")["claims"]), 2)
+
+    def hand_over(self, holder, peer, *, outcome="accept"):
+        """The holder claims two files, answers the peer's request about them, then releases."""
+        cid = self.call(holder, 2, "claim", paths=["lib/a.py", "lib/b.py"], if_clear=True)["claim_id"]
+        mid = self.call(peer, 2, "send", to="alpha", kind="claim", about_claim=cid, subject="Next", body="After you?")["message_id"]
+        holder.call(3, "inbox"); holder.response(3)
+        self.call(holder, 4, outcome, message_id=mid)
+        self.call(holder, 5, "release", claim_id=cid)
+        return mid
+
+    def test_retaking_promised_paths_names_the_waiting_peer(self):
+        """Given an accepted request and a release, when the holder claims again first, then the reply names who was promised."""
+        a, b = self.peer("alpha", "a"), self.peer("beta", "b")
+        mid = self.hand_over(a, b)
+        expected = [{"alias": "beta", "message_id": mid, "paths": ["lib/a.py"]}]
+        for rid, guard in ((6, True), (8, False)):
+            with self.subTest(if_clear=guard):
+                result = self.call(a, rid, "claim", paths=["lib/a.py", "other.txt"], if_clear=guard)
+                self.assertTrue(result["claim_id"])
+                self.assertEqual(result.get("promised"), expected)
+                self.call(a, rid + 1, "release", claim_id=result["claim_id"])
+        self.assertNotIn("promised", self.call(a, 10, "claim", paths=["other.txt"], if_clear=True))
+        self.assertNotIn("promised", self.call(b, 3, "claim", paths=["lib/b.py"], if_clear=True))
+
+    def test_a_promise_ends_when_kept_declined_or_abandoned(self):
+        """A peer that has had its turn, was refused, or has gone is not reported as waiting."""
+        for case in ("kept", "declined", "gone"):
+            with self.subTest(case=case):
+                self.setUp()
+                a, b = self.peer("alpha", "a"), self.peer("beta", "b")
+                self.hand_over(a, b, outcome="decline" if case == "declined" else "accept")
+                if case == "kept":
+                    cid = self.call(b, 3, "claim", paths=["lib"], if_clear=True)["claim_id"]
+                    self.call(b, 4, "release", claim_id=cid)
+                elif case == "gone":
+                    b.close()
+                result = self.call(a, 6, "claim", paths=["lib"], if_clear=True)
+                self.assertEqual(result["status"], "claimed")
+                self.assertNotIn("promised", result)

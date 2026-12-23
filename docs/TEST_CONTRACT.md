@@ -117,6 +117,7 @@ servers and the human CLI in disposable repositories.
 | A renamed holder on another branch | The holder accepts a request and later releases | The check reports the current alias and succeeds only after release |
 | A stale or superseded owner | Another session reuses the alias | The claim still counts and no contact is suggested |
 | A retried claim or a parent directory | Paths include relative components and similar names | Components define overlap, including one's own current claim |
+| An accepted request and a release | The former holder claims the paths again before the peer does | The claim lands and names the live peer still waiting. It stays silent once that peer has claimed, was declined or has gone |
 | An old client or a malformed guard | The client omits the option or sends a nonboolean | Omission keeps advisory behavior and invalid values fail without writing |
 | A read-only terminal check | Paths overlap, are clear or cannot be compared | Exit 1, 0 or 2 respectively, without changing store files or offering mail |
 

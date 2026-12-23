@@ -2,6 +2,36 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-22 — Coordination fails after the first claim, not at it
+
+Claude Code and Codex worked for about an hour in one Darker checkout, on real
+parser bugs that needed the same two files. The prompts said only that someone
+else was working there. Both coordinated from the start. Every failure came
+later, in moments our one-edit trial could not contain:
+
+- **A promised turn was taken back.** Codex accepted a request and released.
+  Claude was inside an eight-minute shell command. Codex claimed the files
+  again before Claude looked. `claim` now lists `promised`.
+- **"Ask the user" had no next step.** With a dead holder and the user's
+  go-ahead, Claude edited without a claim and Codex refused to edit, each 3 of
+  3 in a replay. One more sentence gave 6 of 6 claimed, edited and released.
+- **Both released while their tests were still running.** 6 of 6 before, 0 of
+  12 after the instructions named it.
+- **A conflict answer went stale.** Claude edited on a twelve-minute-old
+  answer. Codex had taken and released the files in between. Nothing was lost,
+  by luck. The instructions now say to claim again right before editing.
+
+Not proven: the last fix has not been replayed. The first time Codex saw
+`promised`, it finished a six-second correction before letting go. A resumed
+Codex session also released before its tests ended, on a server that already
+said not to. Its log does not show which instructions it had.
+
+What worked without help: a holder killed mid-task read as stale within about a
+second. Claude built its fix in a private copy, checked that the patch applied
+over the dead session's edits, and asked once. A read-only question made no
+claim. Each agent then broke the other's work with real runs. Codex found two
+faults in Claude's fix, and Claude found one beside Codex's.
+
 ## 2026-12-22 — The convention has to ship with the tools
 
 A review by Claude Code and Codex, each working separately, ranked the same
