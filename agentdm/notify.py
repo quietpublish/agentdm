@@ -7,7 +7,8 @@ a failed or slow push never delays, fails or changes the receipt of the message 
 the human's pager, not an agent wake path: an agent cannot enable it through the server.
 """
 import fcntl, json, os, sys, threading, time, urllib.request
-from .store import HUMAN, REQUEST_KINDS, _read_json, _write_json
+from urllib.parse import urlsplit
+from .store import AgentdmError, HUMAN, REQUEST_KINDS, _read_json, _write_json
 
 TIMEOUT_S = 5.0
 DEFAULT_CAP_PER_HOUR = 20      # per sender: a looping or spamming peer cannot turn the pager into a drumbeat
@@ -30,7 +31,6 @@ def save(store, config):
             pass
         return
     _write_json(path, config)
-    os.chmod(path, 0o600)
 
 
 def state_path(store):
@@ -95,57 +95,108 @@ def render(store, config, event):
 
 
 def held_claim_ids(store, alias):
-    return [c["id"] for c in store.claims() if c["alias"] == alias and c["state"] == "held"]
+    with store.locked():
+        inc = store._alias_current(alias)
+        if not inc:
+            return []
+        return [c["id"] for c in store.claims() if c["holder"] == inc and c["state"] == "held"]
+
+
+def validate_url(url):
+    try:
+        parsed = urlsplit(url)
+        if (parsed.scheme in ("http", "https") and parsed.hostname and parsed.username is None
+                and parsed.port != 0 and url.isascii() and all(32 < ord(c) < 127 for c in url)):
+            return
+    except (ValueError, TypeError, AttributeError):
+        pass
+    raise AgentdmError("expected an HTTP(S) endpoint with a host and no embedded credentials")
+
+
+def redacted(config):
+    return {key: {k: ("<redacted>" if k in ("token", "bot_token") and v else v)
+                  for k, v in value.items()} if isinstance(value, dict) else value
+            for key, value in config.items()}
 
 
 def requests_for(config, title, text):
     """The HTTP requests one notification expands to. Pure: no I/O."""
     out = []
     ntfy = config.get("ntfy")
-    if ntfy and ntfy.get("url"):
-        headers = {"Title": title, "Content-Type": "text/plain; charset=utf-8"}
+    if ntfy:
+        validate_url(ntfy.get("url"))
+        safe_title = "".join(c if " " <= c <= "~" else "?" for c in title)
+        headers = {"Title": safe_title, "Content-Type": "text/plain; charset=utf-8"}
         if ntfy.get("token"):
             headers["Authorization"] = "Bearer " + ntfy["token"]
         out.append(urllib.request.Request(ntfy["url"], data=text.encode(), headers=headers, method="POST"))
     tg = config.get("telegram")
     if tg and tg.get("bot_token") and tg.get("chat_id"):
-        url = f"{tg.get('api') or 'https://api.telegram.org'}/bot{tg['bot_token']}/sendMessage"
+        api = tg.get("api") or "https://api.telegram.org"
+        validate_url(api)
+        url = f"{api}/bot{tg['bot_token']}/sendMessage"
+        validate_url(url)
         body = json.dumps({"chat_id": tg["chat_id"], "text": f"{title}\n{text}"}).encode()
         out.append(urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST"))
     return out
 
 
 def deliver(requests):
-    """Synchronous delivery; returns one (url, status-or-error) per request. Used by `notify test`."""
+    """Deliver only direct HTTP(S) POSTs. Never report credentials, URLs or exception text."""
     results = []
+    opener = urllib.request.OpenerDirector()
+    opener.add_handler(urllib.request.HTTPHandler())
+    opener.add_handler(urllib.request.HTTPSHandler())
     for req in requests:
+        label = "telegram" if req.get_header("Content-type") == "application/json" else "ntfy"
         try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
-                results.append((req.full_url, resp.status))
+            validate_url(req.full_url)
+            with opener.open(req, timeout=TIMEOUT_S) as resp:
+                results.append((label, resp.status))
         except Exception as exc:
-            results.append((req.full_url, f"{type(exc).__name__}: {exc}"))
+            results.append((label, type(exc).__name__))
     return results
+
+
+def _log(message):
+    try:
+        sys.stderr.write("agentdm: " + message + "\n")
+    except Exception:
+        pass
 
 
 def notify(store, event, config=None, sync=False):
     """Push if configured and wanted. Never raises. The long-lived server pushes on a daemon thread so
     a slow endpoint cannot delay a tool response; the short-lived CLI pushes inline (`sync`) because
     its process would otherwise exit before the thread delivers."""
+    try:
+        return _notify(store, event, config, sync)
+    except Exception as exc:
+        _log(f"notification failed: {type(exc).__name__}")
+        return False
+
+
+def _notify(store, event, config, sync):
     config = load(store) if config is None else config
     if not wants(config, event):
         return False
+    if event["event"] == "send" and "claims" not in event:
+        event = dict(event, claims=held_claim_ids(store, event["to"]))
     requests = requests_for(config, *render(store, config, event))
     if not requests:
         return False
     sender = event.get("from") or event.get("by") or "?"
     if not admit(store, config, sender):
-        sys.stderr.write(f"agentdm: notification from {sender} suppressed: cap reached for this hour\n")
+        _log(f"notification from {sender} suppressed: cap reached for this hour")
         return False
 
     def run():
-        for url, result in deliver(requests):
-            if not isinstance(result, int) or result >= 400:
-                sys.stderr.write(f"agentdm: notification to {url} failed: {result}\n")
+        try:
+            for label, result in deliver(requests):
+                if not isinstance(result, int) or not 200 <= result < 300:
+                    _log(f"notification to {label} failed: {result}")
+        except Exception as exc:
+            _log(f"notification failed: {type(exc).__name__}")
 
     if sync:
         run()

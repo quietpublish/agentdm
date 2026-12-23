@@ -100,8 +100,10 @@ in another session of the same project and follow the same exchange.
 
 - **Wrong roster/store:** compare the project/store in `whoami` with the human
   CLI's `store` command. Linked worktrees share a store; separate clones do not.
-- **Transport-only:** the process is alive but session binding is absent or
-  ambiguous. Read the binding reason; do not relabel it online.
+- **Transport-only.** The process is alive but session binding is absent or
+  ambiguous. In Codex, call AgentDM's `who` once. Some versions first
+  supply the thread ID on a tool call. If the row stays transport-only,
+  inspect `agentdm doctor` and the [session binding guide](HOOKS.md).
 - **Inactive outside Git:** start in a Git project or correct the explicit
   project setting. `--help` works outside a repository.
 - **Server disconnected:** inspect the host's MCP status and sanitized stderr.

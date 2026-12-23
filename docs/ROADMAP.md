@@ -19,6 +19,48 @@ kinds as declared intent, an `accepted`/`declined` outcome receipt separate from
 `ack`, and an opt-in, metadata-only human pager over ntfy or Telegram. The pager
 is the one outbound network path and is off unless the human enables it.
 
+### 2026-12-15 coordination update
+
+The local prototype now supports checked claims, release waits, cycle
+detection and opt-in Git handoffs. An explicit briefing helps an agent
+resume work. The human can monitor sessions with a read-only terminal
+report and inspect binding problems with `doctor`. The report has no
+interactive controls and ends when its foreground process exits.
+
+The [live Claude Code and Codex handoff](ACCEPTANCE_TRIAL_2026_12_15.md)
+verified a negotiated conflict, release receipt, Git summary and checked
+retry in a disposable project. Codex exec had a live transport without a
+session binding. The next live exercise should check pre-existing edits,
+cancellation and session recovery without the operator relaying messages.
+
+### 2026-12-16 recovery update
+
+The [interrupted handoff](ACCEPTANCE_TRIAL_2026_12_16.md) exercised the
+Codex thread binding, Claude cancellation and resume, stale ownership
+and preservation of an existing edit. It used an explicit human CLI
+release inside a disposable project. The working-day gate remains open.
+
+The [three-agent trial](THREE_AGENT_TRIAL_2026_12_16.md) then verified
+cycle detection with two Claude sessions and one Codex session. After an
+interruption and an explicit fixture release, two handoffs completed.
+The interrupted participant's requested review remained unfinished.
+
+In a [Darker documentation session](WORKING_SESSION_2026_12_16.md), both
+contributors edited the compatibility guide and committed their work.
+Claude released its claim before Codex tried to claim the file. The
+handoff was acknowledged. The intended conflict did not occur.
+
+### 2026-12-22 interoperability update
+
+The server now speaks MCP `2026-07-28` and the legacy handshake, sends the
+coordination convention as `instructions`, and names untested hosts from their
+own `clientInfo`. See the [host integration contract](INTEROP.md) and the
+[unbriefed-overlap trial](../experiments/unbriefed_overlap/README.md).
+
+Still weak: an accepted request has no completion receipt, installation needs a
+source checkout, a host without a session ID loses its mailbox on restart unless
+an alias is pinned, and there is no conformance kit another author could run.
+
 ## Next: earn the release evidence
 
 - Complete the two-step hook pilot after the real unattended launch-path checks.

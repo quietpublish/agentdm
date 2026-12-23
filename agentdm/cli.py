@@ -5,6 +5,8 @@ from . import notify
 
 USAGE = """agentdm - local DMs between agent sessions in this project
 
+  agentdm watch [--once]               live sessions, mail counts, waits and claims (one snapshot when piped)
+  agentdm doctor                       explain presence, unreadable mailboxes and stale claims
   agentdm who [--all]                  roster with presence / availability / claims (--all shows offline provisional rows)
   agentdm name <alias> <new-alias>     name a session (human authority; moves its mailbox)
   agentdm gc                           remove roster litter: retired aliases, offline provisional rows
@@ -17,6 +19,7 @@ USAGE = """agentdm - local DMs between agent sessions in this project
   agentdm decline <message-id> [reason]
   agentdm status <message-id>          queued | offered | acknowledged, plus outcome once decided
   agentdm claims                       all claims with state held | stale | released, and who contests them
+  agentdm check <path> [path ...]      check project-relative paths for held or stale claims (read only)
   agentdm release <claim-id>           human release (the only path besides the holder)
   agentdm tail                         poll human's inbox every second
   agentdm log                          one timeline of every message (receipt, outcome) and claim; reads only
@@ -25,6 +28,7 @@ USAGE = """agentdm - local DMs between agent sessions in this project
   agentdm notify                       show the human notification setting (off by default)
   agentdm notify ntfy <topic-url> [token]        push metadata to an ntfy topic
   agentdm notify telegram <bot-token> <chat-id>  push metadata to a Telegram chat
+  Use --token-stdin in place of either token to read it from standard input.
   agentdm notify subject on|off        include the message subject (default off; never the body)
   agentdm notify cap <n>               at most n pushes per sender per hour (default 20)
   agentdm notify test                  send one synthetic push now and print the result
@@ -44,6 +48,52 @@ def _notify_form_ok(args):
     return head == ("telegram",) and len(rest) == 2
 
 
+def _token(argument):
+    value = sys.stdin.readline().strip() if argument == "--token-stdin" else argument
+    if not value or any(c.isspace() for c in value):
+        raise AgentdmError("expected a nonempty token without whitespace")
+    return value
+
+
+def _glance():
+    from .awareness import unread_count
+    store = find_store(os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd())
+    if store is None:
+        return 0
+    parts = []
+    with store.locked():
+        for alias in sorted([HUMAN] + [alias for alias, _ in store.visible_aliases()]):
+            try:
+                n = unread_count(store, alias)
+            except AgentdmError:
+                n = "?"
+            if n:
+                parts.append(f"{alias}:{n}")
+    if parts:
+        print(" ".join(parts))
+    return 0
+
+
+def _check(paths):
+    """Exit 0 for no overlap, 1 for overlaps and 2 when no answer is available."""
+    try:
+        store = find_store(os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd())
+        if store is None:
+            raise AgentdmError("no agentdm store for this project")
+        conflicts = store.claim_conflicts(paths)
+    except (AgentdmError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        reason = str(exc) if isinstance(exc, AgentdmError) else type(exc).__name__
+        print(f"agentdm: check unavailable ({reason})", file=sys.stderr)
+        return 2
+    if not conflicts:
+        print("No overlapping held or stale claims.")
+        return 0
+    for hit in conflicts:
+        matches = ", ".join(json.dumps(p, ensure_ascii=False) for p in hit["paths"])
+        print(f"{hit['state']:<5}  {hit['claim_id']}  {hit['alias']}  {matches}")
+    return 1
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help"):
@@ -51,46 +101,45 @@ def main(argv=None):
     cmd, args = argv[0], argv[1:]
     # Validate usage before resolving a project or creating any local state.
     kind, about_claim = "note", None
-    if cmd == "send" and "--kind" in args:
-        at = args.index("--kind")
-        kind = args[at + 1] if at + 1 < len(args) else ""
-        args = args[:at] + args[at + 2:]
-    if cmd == "send" and "--about-claim" in args:
-        at = args.index("--about-claim")
-        about_claim = args[at + 1] if at + 1 < len(args) else ""
-        args = args[:at] + args[at + 2:]
-    arity = {"who": (0, 1), "send": (2, None), "inbox": (0, 0), "ack": (1, 1),
+    if cmd == "send":
+        # Options go before the recipient or in complete pairs at the end. -- protects literal body text.
+        options = {}
+        flags = ("--kind", "--about-claim")
+        while args and args[0] in flags:
+            options[args[0]] = args[1] if len(args) > 1 else ""
+            args = args[2:]
+        if args[2:3] == ["--"]:
+            args = args[:2] + args[3:]
+        else:
+            if len(args) > 2 and args[-1] in flags:
+                options[args.pop()] = ""
+            while len(args) >= 4 and args[-2] in flags:
+                options[args[-2]] = args[-1]
+                args = args[:-2]
+        kind, about_claim = options.get("--kind", "note"), options.get("--about-claim")
+    arity = {"watch": (0, 1), "doctor": (0, 0), "who": (0, 1), "check": (1, None), "send": (2, None), "inbox": (0, 0), "ack": (1, 1),
              "accept": (1, None), "decline": (1, None),
              "status": (1, 1), "claims": (0, 0), "release": (1, 1), "tail": (0, 0),
              "name": (2, 2), "forget": (1, 1), "gc": (0, 0), "store": (0, 0), "notify": (0, 3), "log": (0, 0), "glance": (0, 0)}
     minimum, maximum = arity.get(cmd, (0, 0))
     invalid = (cmd not in arity or len(args) < minimum
                or (maximum is not None and len(args) > maximum)
+               or (cmd == "watch" and args not in ([], ["--once"]))
                or (cmd == "who" and args not in ([], ["--all"]))
                or (cmd == "send" and (kind not in KINDS or about_claim == ""))
                or (cmd == "notify" and not _notify_form_ok(args)))
     if invalid:
         print(USAGE, file=sys.stderr)
         return 2
-    if cmd == "glance":
-        # Read-only and silent by default: a status-line segment must never create a store, offer a
-        # message, or print when there is nothing to say. Counts only, never a subject or body.
-        from .awareness import unread_count
-        store = find_store(os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd())
-        if store is None:
-            return 0
-        parts = []
-        for alias in sorted(r["alias"] for r in store.roster()):
-            try:
-                n = unread_count(store, alias)
-            except AgentdmError:
-                n = "?"                                     # unreadable is not zero (DM-09)
-            if n:
-                parts.append(f"{alias}:{n}")
-        if parts:
-            print(" ".join(parts))
-        return 0
     try:
+        if cmd in ("watch", "doctor"):
+            from .monitor import monitor
+            store = find_store(os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd())
+            return monitor(store, once=bool(args), diagnose=cmd == "doctor")
+        if cmd == "check":
+            return _check(args)
+        if cmd == "glance":
+            return _glance()
         store = resolve_store(os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd())
         if cmd == "who":
             for r in store.roster(include_all="--all" in args):
@@ -111,7 +160,10 @@ def main(argv=None):
             result = store.decide(HUMAN, None, args[0], outcome, " ".join(args[1:]))
             notify.notify(store, {"event": "outcome", "by": HUMAN, "to": result["reply_to"],
                                   "kind": result["kind"], "outcome": outcome, "message_id": args[0]}, sync=True)
-            print(f"{outcome}; reply {result['reply_message_id']} queued for {result['reply_to']}")
+            if result["reply_message_id"]:
+                print(f"{outcome}; reply {result['reply_message_id']} queued for {result['reply_to']}")
+            else:
+                print(f"{outcome}; no reply queued")
         elif cmd == "status":
             print(json.dumps(store.status(args[0]), indent=1))
         elif cmd == "claims":
@@ -133,7 +185,7 @@ def main(argv=None):
             for r in store.timeline():
                 at = r["at"].astimezone().strftime("%Y-%m-%d %H:%M:%S")
                 if r["type"] == "message":
-                    sender = r["from"].partition("/")[2].rpartition("@")[0] or r["from"]
+                    sender = r["from"].rpartition("/")[2].rpartition("@")[0] or r["from"]
                     outcome = f" outcome={r['outcome']}" if r["outcome"] else ""
                     reply = " (reply)" if r["in_reply_to"] else ""
                     print(f"{at}  msg   {r['id']}  {sender} -> {r['to']}  [{r['kind']}] {r['state']}{outcome}{reply}  {r['subject']}")
@@ -149,16 +201,17 @@ def main(argv=None):
         elif cmd == "store":
             print(store.path)
         elif cmd == "notify":
-            config = notify.load(store) or {}
+            config = {} if args == ["off"] else notify.load(store) or {}
             if not args:
-                print(json.dumps({k: v for k, v in config.items()}, indent=1) if config else "off")
+                print(json.dumps(notify.redacted(config), indent=1) if config else "off")
             elif args[0] == "off":
                 notify.save(store, None); print("off")
             elif args[0] == "ntfy":
-                config["ntfy"] = {"url": args[1], "token": args[2] if len(args) > 2 else None}
+                notify.validate_url(args[1])
+                config["ntfy"] = {"url": args[1], "token": _token(args[2]) if len(args) > 2 else None}
                 notify.save(store, config); print("ntfy: " + args[1])
             elif args[0] == "telegram":
-                config["telegram"] = {"bot_token": args[1], "chat_id": args[2]}
+                config["telegram"] = {"bot_token": _token(args[1]), "chat_id": args[2]}
                 notify.save(store, config); print("telegram: chat " + args[2])
             elif args[0] == "subject":
                 config["subject"] = args[1] == "on"
@@ -172,12 +225,17 @@ def main(argv=None):
                 title, text = notify.render(store, config, {"event": "send", "from": HUMAN, "to": HUMAN,
                                                            "kind": "note", "subject": "synthetic test"})
                 results = notify.deliver(notify.requests_for(config, title, text))
-                for url, result in results:
-                    print(f"{url}: {result}")
-                if not results or any(not isinstance(r, int) or r >= 400 for _, r in results):
+                for label, result in results:
+                    print(f"{label}: {result}")
+                if not results or any(not isinstance(r, int) or not 200 <= r < 300 for _, r in results):
                     return 1
         else:
             print(USAGE); return 2
+    except KeyboardInterrupt:
+        return 130
+    except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
+        print(f"agentdm: {cmd} unavailable ({type(exc).__name__})", file=sys.stderr)
+        return 1
     except AgentdmError as exc:
         print(f"agentdm: {exc}", file=sys.stderr); return 1
     return 0

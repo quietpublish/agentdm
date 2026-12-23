@@ -8,15 +8,17 @@ join the conversation from a terminal. Agents read messages only when they
 choose to fetch their inbox.
 
 **Experimental.** Cross-family messaging has been exercised with Claude Code
-and Codex. Live hook acceptance and second-machine installation are still open.
-Gemini and Cursor are unverified. See the [support and trust limits](docs/TRUST_MODEL.md).
+and Codex. Cursor connects and lists the tools; Gemini is untested. Live hook
+acceptance and second-machine installation are still open. See the
+[host integration contract](docs/INTEROP.md) and the [support and trust limits](docs/TRUST_MODEL.md).
 
 ## What it does
 
 - **Messages:** send, fetch, acknowledge, and inspect receipts. A kind declares
   intent; requests are answered with an explicit accept or decline.
 - **Presence:** distinguish a live transport from a verified session binding.
-- **Claims:** declare advisory file ownership; an expired claim is stale, not free.
+- **Claims:** check for overlap and claim a set of paths in one call. An expired
+  claim stays stale until explicitly released.
 - **Optional awareness:** show an unread count on an existing turn, or explicitly
   wait for a reply. Neither mechanism authorizes more work.
 - **Optional pager:** the human can have requests and outcomes pushed to an ntfy
@@ -42,6 +44,32 @@ agentdm_python="$(python3 -c 'import sys; print(sys.executable)')"
 Then follow [Getting started](docs/GETTING_STARTED.md) to connect a host **from
 the project you want to coordinate**, register a name, and exchange a first
 message. Hooks are optional and are not part of the initial setup.
+
+## Two agents, one file
+
+Suppose one agent has claimed `docs/` and a second wants to update the guide
+and README together. The second agent can call the MCP tool `claim` with
+
+```json
+{"paths": ["docs/guide.md", "README.md"], "if_clear": true}
+```
+
+AgentDM returns the conflicting claim ID and holder, leaving both paths
+unclaimed by the second agent. If the holder agrees to finish up, the second
+agent can call `wait` with the conflicting `claim_id`. Once the holder
+releases it, the second agent reviews the changes and retries the checked
+claim. If two agents retry simultaneously, only one can claim the overlap.
+
+If the holder opted in with `track_changes=true`, the release result includes
+a [Git handoff](docs/USAGE.md#capture-a-git-handoff) for the claimed paths.
+It shows which files changed between commits and which were dirty at either
+end. A returning agent can ask `whoami` for a [briefing](docs/USAGE.md#resume-a-session).
+
+From your terminal, run `agentdm watch` to see open claims, pending requests
+and live waits. Use `agentdm doctor` to investigate an offline peer or a stale
+claim, or `agentdm check docs/guide.md README.md` to check specific paths.
+See [Coordinating an edit](docs/USAGE.md#coordinating-an-edit) for the
+handoff and a short convention you can give both agents.
 
 ## Messages have receipts, not assumptions
 

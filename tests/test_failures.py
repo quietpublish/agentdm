@@ -56,7 +56,7 @@ class Base(unittest.TestCase):
 
     def holder(self, alias, session=None, extra=()):
         """Start a process that registers `alias`, holds its presence lock, and idles."""
-        cmd = [PY, "-X", "faulthandler", "-m", "agentdm._testtools", "hold", self.repo, alias, *extra]
+        cmd = [PY, "-X", "faulthandler", os.path.join(HERE, "_testtools.py"), "hold", self.repo, alias, *extra]
         if session:
             cmd += ["--session", session]
         p = subprocess.Popen(cmd, env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -104,8 +104,8 @@ class T2ServerDiesAfterFetchBeforeResponse(Base):
         mid = self.store.send("human", None, "reader", "hello", "body text")
         self.assertEqual(self.store.status(mid)["state"], "queued")
         # A fetch that crashes after the Maildir rename and before the response could reach a model.
-        r = subprocess.run([PY, "-m", "agentdm._testtools", "fetch", self.repo, "reader", inc],
-                           env=dict(self.env, AGENTDM_TEST_CRASH_AFTER_RENAME="1"),
+        r = subprocess.run([PY, os.path.join(HERE, "_testtools.py"), "fetch", self.repo, "reader", inc],
+                           env=self.env, timeout=10,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 3, r.stderr)
         # The folder moved but no offer record was written: state comes from records, not folders,
@@ -397,7 +397,7 @@ class T11ServerRobustness(Base):
         rpc({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "send", "arguments": {"to": "nobody", "subject": "s", "body": "b"}}})
         wait(4)
         self.assertEqual(out[1]["error"]["code"], -32601)
-        self.assertTrue(out[2]["result"]["isError"])
+        self.assertEqual(out[2]["error"]["code"], -32602)              # MCP: an unknown tool is a protocol error
         self.assertTrue(out[3]["result"]["isError"])
         self.store.rename_alias("srv2", "renamed")           # the human names the session from outside
         rpc({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "whoami", "arguments": {}}})

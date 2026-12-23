@@ -2,6 +2,212 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-22 — Coordination fails after the first claim, not at it
+
+Claude Code and Codex worked for about an hour in one Darker checkout, on real
+parser bugs that needed the same two files. The prompts said only that someone
+else was working there. Both coordinated from the start. Every failure came
+later, in moments our one-edit trial could not contain:
+
+- **A promised turn was taken back.** Codex accepted a request and released.
+  Claude was inside an eight-minute shell command. Codex claimed the files
+  again before Claude looked. `claim` now lists `promised`.
+- **"Ask the user" had no next step.** With a dead holder and the user's
+  go-ahead, Claude edited without a claim and Codex refused to edit, each 3 of
+  3 in a replay. One more sentence gave 6 of 6 claimed, edited and released.
+- **Both released while their tests were still running.** 6 of 6 before, 0 of
+  12 after the instructions named it.
+- **A conflict answer went stale.** Claude edited on a twelve-minute-old
+  answer. Codex had taken and released the files in between. Nothing was lost,
+  by luck. The instructions now say to claim again right before editing.
+
+Not proven: the last fix has not been replayed. The first time Codex saw
+`promised`, it finished a six-second correction before letting go. A resumed
+Codex session also released before its tests ended, on a server that already
+said not to. Its log does not show which instructions it had.
+
+What worked without help: a holder killed mid-task read as stale within about a
+second. Claude built its fix in a private copy, checked that the patch applied
+over the dead session's edits, and asked once. A read-only question made no
+claim. Each agent then broke the other's work with real runs. Codex found two
+faults in Claude's fix, and Claude found one beside Codex's.
+
+## 2026-12-22 — The convention has to ship with the tools
+
+A review by Claude Code and Codex, each working separately, ranked the same
+gap first: the paragraph that made agents coordinate in September lived in our
+prompts, not in the product. The server sent no MCP `instructions`.
+
+In a [new trial](../experiments/unbriefed_overlap/README.md), a peer held a file
+and an ordinary prompt asked for an edit to it, without mentioning agentdm.
+On `856b579` both hosts edited the held file in 3 of 3 runs. With instructions,
+Claude Code left it alone in 3 of 3 and Codex in 1 of 3. Codex had the text in
+context but kept the tools behind a search. Opening with the action and telling
+it to look the tools up gave 6 of 6 on Codex and 3 of 3 on Claude Code. With
+the file free, 6 of 6 runs claimed, edited and released. September's lesson
+holds: the wording decides.
+
+Other gaps found by running things rather than reading them:
+
+- Claude Code 2.1.356 and Codex 0.179.0 already open with `server/discover`
+  from MCP `2026-07-28`. We were reached only through their legacy fallback.
+- Each tool call re-read the whole mailbox under the project lock. In a copy
+  of a real store, one 400-message mailbox cost 7 to 12 seconds per call on a
+  busy machine. With a header index it costs about 0.02 to 0.03 seconds.
+- `if_clean=true` recorded an unguarded claim, and `src/**` guarded nothing.
+- A request acknowledged before a crash could never be answered.
+
+Codex reviewed the change and reproduced nine defects. Seven were fixed with
+tests that failed first. One needs a forged index, which the trust model does
+not defend against. One, two clients sharing a process, is documented as
+unsupported. A stricter argument check had also quietly hollowed out an older
+outcome test. Only the mutation run noticed.
+
+## 2026-12-16 — A thread identity can arrive after initialization
+
+Codex exec on `6bb5247` emitted a thread ID to its caller but supplied no
+matching startup identity to AgentDM. Two fields on the first MCP tool
+request matched the host event. The first run of
+`python3 -m unittest discover -s tests -p test_codex_binding.py` had three
+failures in six cases. The host-end case also needed a fixture correction
+to target the server's parent PID. All six cases passed on macOS arm64
+with Python 3.9.6, 3.11.15 and 3.13.7.
+
+The [interrupted handoff](ACCEPTANCE_TRIAL_2026_12_16.md) verified the
+binding against the real Codex thread. The first observer missed its
+trigger. The repeat captured a matching MCP cancellation and the same
+Claude session resuming under a new incarnation. Both the resumed
+editor and the reviewer were blocked from taking over the stale claim.
+
+On Python 3.13.7, `python3 tests/run_mutation_checks.py` exited 0 after
+180 tests in 83.657 seconds and 89 mutations rejected by assertion.
+Executable SHA-256 for the working tree over `6bb5247`, in the ordering
+below, was `7c5fb89b8fe2e602bd7e6fc293278a50d4ed7b5ea3ebc16cd57645d09adedbc5`.
+
+## 2026-12-15 — A release can carry a Git handoff
+
+I checked the preceding executable hash and checkpointed it locally at
+`8aa8ecc`. The existing two-peer negotiation passed on that checkpoint.
+The initial five cases in `python3 -m unittest discover -s tests -p test_handoff.py`
+failed on it. One editor had committed twice, the reviewer had the right
+receipt, and there was no indication of what had changed.
+
+The opt-in observation now reports the net committed paths and the two
+dirty snapshots. A second release initially risked replacing the evidence.
+The first receipt now stands. Another control showed that Git status ran
+a configured clean program. The observer now overrides clean and process
+drivers and disables the filesystem monitor. Details are available through
+a targeted release wait and stay out of project-wide claim listings.
+
+The initial coordination tests produced seven failures. A released target
+already left no dependency. A validation case also needed a fresh request
+ID because its first ID had been used during setup. Three real stdio
+processes now showed a cycle, then completed their handoff after two
+explicit releases. A separate pseudo-terminal run showed the pending
+request and wait, refreshed after release, then restored the screen and
+exited 130 on Ctrl-C. These fixtures used local processes and disposable
+repositories. No model, host hook or live agent account participated.
+
+The first mutation run passed 174 baseline tests but invalidated the
+claim-ID control. Removing validation reached a missing key before the
+test could assert rejection. The store now handles a malformed record and
+the test requires the specific invalid-ID refusal.
+
+A further run started six stdio peers and issued six waits in a ring
+before reading responses. One reported the whole cycle. The terminal
+snapshot showed five waits and six held claims. The other five callers
+received release receipts after the owners explicitly released their claims.
+
+On macOS arm64, the 16 new tests passed on Python 3.9.6 and 3.11.15
+with `PYTHONPATH=tests python3 -m unittest test_handoff test_coordination`
+using each interpreter. On Python 3.13.7, the final
+`python3 tests/run_mutation_checks.py` exited 0 after 174 tests in
+105.526 seconds and 85 mutations rejected by assertion, including the
+corrected claim-ID control. Executable SHA-256 using the ordering below
+was `b75a3a7f71b12ab488274974fb72c26b2d9e4fc85422d57082235e5b83a29ffb`.
+
+## 2026-12-15 — Waiting for one release
+
+On the preceding working tree over `4fa4647`, the initial six cases in
+`python3 -m unittest discover -s tests -p test_wait_release.py` produced
+16 failures including subtests. The server ignored `claim_id`. An unread
+acceptance reply returned `ready` while the holder still owned the claim.
+The cancellation and budget case already passed. A later negative control
+found that a receipt with the timestamp `now` could return `released`.
+The store now checks the releaser and timestamp before reporting release.
+
+In a disposable repository, eight stdio peers waited on a ninth peer's
+claim. All eight answered a ping while waiting and returned the same receipt
+after release. All eight then requested the same file with `if_clear=true`.
+One succeeded and seven reported the winning claim ID.
+
+On macOS arm64, all seven focused tests passed on Python 3.9.6, 3.11.15
+and 3.13.7. The first 3.9 run missed the two-second initialization deadline
+once during the full 3.13 run. The isolated rerun passed unchanged.
+On 3.13.7, `python3 tests/run_mutation_checks.py` exited 0 after 158 tests
+in 84.784 seconds and 75 mutations rejected by assertion. Executable
+SHA-256 using the ordering below was
+`3032d1ad927be8e7060b9e49d780b6b91d5438ec383bbd5675e4e43c5d35f1df`.
+
+## 2026-12-15 — Two editors, one claim
+
+The September working sessions showed that agents can negotiate a release
+when given a shared convention. A separate claims lookup leaves a gap before
+the write. On the preceding working tree, the first seven cases in
+`python3 -m unittest discover -s tests -p test_claim_check.py` failed.
+Two stdio peers could both claim intersecting sets. Older servers silently
+ignored the new option, so the convention now calls for checking the schema
+and the explicit `claimed` result.
+
+An isolated run with eight stdio servers competing for `docs/` or
+`docs/guide.md` produced one winner per round for ten rounds. All 70
+conflicts identified the winning claim and alias. The ten winners released
+their own claims. No agent host or model was involved.
+
+All nine focused tests passed on macOS arm64 with Python 3.9.6, 3.11.15
+and 3.13.7. On 3.13.7, `python3 tests/run_mutation_checks.py` exited 0
+after 151 tests in 84.471 seconds and 70 mutations rejected by assertion.
+Executable SHA-256 for the working tree over `4fa4647`, using the ordering
+below, was `2ddf0b6456da477ccaf8b41cf56358d05d389dcb6db71e0f5a94d0aaff1b756a`.
+
+## 2026-12-15 — Mailbox discovery and input handling
+
+On the preceding working tree over `4fa4647`, running
+`python3 -m unittest discover -s tests -p test_hardening.py -k followup`
+reproduced the stray-file failure and a duplicate request through a mailbox
+symlink. The other failures covered null decision text, family names,
+late wait validation and runtime flags. The reconnect case passed before
+any changes. A new incarnation that reclaims the name receives no reply
+to the original sender's request.
+
+All six cases passed on macOS arm64 with Python 3.9.6, 3.11.15 and 3.13.7.
+On 3.13.7, `python3 tests/run_mutation_checks.py` exited 0 after 142 tests
+in 92.213 seconds and 64 mutations rejected by assertion. The executable
+SHA-256 using the same ordering as the preceding run was
+`078a91e59eba871ed464ec1c2ae9e0e3ad61833d72d263121b4ab1509317b675`.
+
+## 2026-12-15 — A rename keeps the incarnation
+
+The first audit regressions ran against unchanged production code at
+`4fa4647` with `python3 -m unittest discover -s tests -p test_hardening.py`.
+After a rename, GC removed a live lock. A reply missed its sender after a
+rename, and a pending request disappeared from the prompt after an ack.
+Loopback tests also exposed notification tokens in diagnostics. The
+post-tool test needed a fixture correction before it demonstrated the
+nonzero exit on a failed log write.
+
+The first mutation run missed a stale claim alias. The notification still
+found the right claim by incarnation, so the test now checks the displayed
+owner in both the claims list and the timeline.
+
+On macOS arm64 with Python 3.13.7, `python3 tests/run_mutation_checks.py`
+exited 0. The baseline passed 136 tests in 75.219 seconds and assertions
+rejected all 57 mutations. Tests and fixes ran in the same working tree.
+The SHA-256 of the executable candidate was
+`31af70835e6e54fc535468e91f35037e2fc664ba9d75b0044cb20da4b50d406b`
+(sorted relative path, NUL, file bytes, NUL for each Python file directly
+in `agentdm`, `hooks` and `tests`, plus both files in `bin`).
+
 ## 2026-09-09 — A fixture that names a number is asserting a premise it never checks
 
 AC-15 promised "JSON exceeds decoder nesting" and then sent 2,000 arrays. That

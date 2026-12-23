@@ -23,8 +23,13 @@ names and path placeholders. Known limitations belong here, not only in a journa
 ## Contributor and maintainer references
 
 - [Contributing](../CONTRIBUTING.md): TDD workflow and verification commands.
+- [Host integration contract](INTEROP.md): what a host must provide, and what was observed for each one.
 - [Executable test contract](TEST_CONTRACT.md): Given/When/Then scenarios.
 - [Acceptance trial](ACCEPTANCE_TRIAL.md): operator-owned live evidence protocol.
+- [Darker documentation session 2026-12-16](WORKING_SESSION_2026_12_16.md) records a direct handoff and why the planned conflict did not occur.
+- [Three live agents 2026-12-16](THREE_AGENT_TRIAL_2026_12_16.md) records a wait cycle, an interrupted participant and two completed handoffs.
+- [Live recovery 2026-12-16](ACCEPTANCE_TRIAL_2026_12_16.md) records Codex binding, Claude cancellation and resume, and the two stale-claim refusals.
+- [Live handoff 2026-12-15](ACCEPTANCE_TRIAL_2026_12_15.md) records a checked claim conflict, release wait and Git handoff between Claude Code and Codex.
 - [Acceptance trial record 2026-09-12](ACCEPTANCE_TRIAL_2026_09_12.md): preconditions as found and the day's observations.
 - [P-1 follow-up 2026-12-13](P1_FOLLOWUP_2026_12_13.md): a resumed Claude session now reads online; what changed and what stays fail-closed.
 - [Acceptance trial record 2026-09-13](ACCEPTANCE_TRIAL_2026_09_13.md): the first working session with every nudge path live on both hosts.
