@@ -19,7 +19,10 @@ AVAILABILITY = ("accepting", "busy", "unattended")
 # recipient; acknowledging one is not accepting it, and accepting is not proof the work was done.
 KINDS = ("note", "question", "handoff", "review-request", "claim", "ack")
 REQUEST_KINDS = ("question", "handoff", "review-request", "claim")
-OUTCOMES = ("accepted", "declined")
+# Requests that can propose who does what. Two agents asking each other for a review do not compete.
+PROPOSAL_KINDS = tuple(k for k in REQUEST_KINDS if k != "review-request")
+OUTCOMES = ("accepted", "declined")                    # a recipient's; a sender's own is "withdrawn"
+CROSSED_CHOICES = ("withdraw_mine", "keep_both")
 
 
 class AgentdmError(Exception): ...
@@ -34,6 +37,12 @@ class ClaimConflict(AgentdmError):
     def __init__(self, conflicts):
         super().__init__("paths overlap unreleased claims")
         self.conflicts = conflicts
+
+
+class Crossed(AgentdmError):
+    def __init__(self, crossed):
+        super().__init__("this request crossed with one of yours; nothing was recorded")
+        self.crossed = crossed
 
 
 def _validate_paths(paths):
@@ -840,14 +849,19 @@ class Store:
         rows.sort(key=lambda row: row[0])               # answered requests cannot hold up a page of open ones
         for _, fn, key in rows[:limit]:
             m = self._parse(os.path.join(cur, fn))
-            m.pop("sender_inc", None)
+            sender_inc = m.pop("sender_inc", None)
             prior = _read_json(self._p("offers", f"{key}.json"))
+            crossed = prior.get("crossed", []) if prior else self._crossings(alias, inc or HUMAN, m, sender_inc)
             if not prior or prior["offered_to"] != (inc or HUMAN) or prior["alias"] != alias:
                 _write_json(self._p("offers", f"{key}.json"),
                             {"offered_to": inc or HUMAN, "alias": alias, "offered_at": _now(),
-                             "first_offered_at": (prior or {}).get("first_offered_at") or _now()})
+                             "first_offered_at": (prior or {}).get("first_offered_at") or _now(),
+                             "crossed": crossed})
             m["state"] = "acknowledged" if os.path.exists(self._p("acks", f"{key}.json")) else "offered"
             m["previously_offered"] = prior is not None
+            crossed = self._still_crossed(crossed)
+            if crossed != []:
+                m["crossed"] = crossed
             outcome = _read_json(self._p("outcomes", f"{key}.json"))
             if outcome:
                 m["outcome"] = outcome["outcome"]
@@ -858,6 +872,43 @@ class Store:
             _write_json(self._p("mail", alias, self.INDEX), index)
             self._indexed[alias] = set(index)
         return out, len(rows) - len(out)
+
+    def _alias_of(self, inc):
+        if inc == HUMAN:
+            return HUMAN
+        try:
+            return self.incarnation(inc)["alias"]
+        except NotRegistered:
+            return None
+
+    def _crossings(self, alias, me, m, sender_inc):
+        """My own proposals to this sender that they had not read when they sent theirs, decided once, when
+        theirs is first offered to me. None when that cannot be checked: the mail itself must still arrive."""
+        peer = self._alias_of(sender_inc)
+        if m["kind"] not in PROPOSAL_KINDS or peer is None or sender_inc == me:
+            return []
+        try:
+            crossed = []
+            for h in self.headers(peer):
+                if h["sender_inc"] != me or h["kind"] not in PROPOSAL_KINDS:
+                    continue
+                offer = _read_json(self._p("offers", f"{_mid_key(h['message_id'])}.json"))
+                # They read mine first: then it crossed only if theirs was already sent, as that reading recorded.
+                # Times cannot answer this. They are whole seconds, and agents send and read within one.
+                if offer and offer.get("crossed", []) is None:
+                    return None
+                if offer and m["message_id"] not in [c["message_id"] for c in offer.get("crossed", [])]:
+                    continue
+                crossed.append({"message_id": h["message_id"], "subject": self._find(peer, h["message_id"])["subject"]})
+            return crossed
+        except (AgentdmError, OSError, ValueError, TypeError, KeyError):
+            return None
+
+    def _still_crossed(self, crossed):
+        """Add each of my proposals' outcome as it stands now. Only an open or accepted one competes."""
+        rows = [dict(c, outcome=(_read_json(self._p("outcomes", f"{_mid_key(c['message_id'])}.json")) or {}).get("outcome"))
+                for c in crossed or ()]
+        return None if crossed is None else [c for c in rows if c["outcome"] in (None, "accepted")]
 
     @serialized
     def ack(self, alias, inc, message_id):
@@ -871,10 +922,14 @@ class Store:
         _write_json(self._p("acks", f"{key}.json"), {"acked_by": inc or HUMAN, "alias": alias, "acked_at": _now()})
 
     @serialized
-    def decide(self, alias, inc, message_id, outcome, note=""):
+    def decide(self, alias, inc, message_id, outcome, note="", crossed_choice=None):
         """Record the recipient's explicit outcome for a request-kind message and queue a reply to
         its sender. A fourth receipt, separate from ack: acknowledging is not accepting, and
-        accepting is not completion. One outcome per message; the first decision stands."""
+        accepting is not completion. One outcome per message; the first decision stands.
+
+        Accepting a request that crossed with my own would let two contradictory plans both be accepted, so
+        that raises Crossed until I choose. Under this lock the first acceptance wins: withdrawing mine is
+        refused once they accepted it."""
         self._actor(alias, inc)
         if outcome not in OUTCOMES:
             raise AgentdmError("outcome must be " + "|".join(OUTCOMES))
@@ -891,21 +946,26 @@ class Store:
             raise AgentdmError(f"kind {m['kind']!r} does not take an outcome; only " + "|".join(REQUEST_KINDS))
         if not isinstance(note, str):
             raise AgentdmError("decision note must be text")
-        sender_inc = m["sender_inc"]
-        if sender_inc == HUMAN:
-            sender = HUMAN
-        else:
-            try:
-                sender = self.incarnation(sender_inc)["alias"]
-            except NotRegistered:
-                sender = None
         path = self._p("outcomes", f"{key}.json")
+        crossed = self._still_crossed(offer.get("crossed", [])) if outcome == "accepted" and not os.path.exists(path) else []
+        if crossed and crossed_choice != "keep_both":
+            if crossed_choice is None or any(c["outcome"] for c in crossed):
+                raise Crossed(crossed)
+            for c in crossed:
+                _write_json(self._p("outcomes", f"{_mid_key(c['message_id'])}.json"),
+                            {"outcome": "withdrawn", "decided_by": inc or HUMAN, "alias": alias, "decided_at": _now(),
+                             "kind": None, "reply_message_id": None, "note": f"withdrawn to accept {message_id}"},
+                            exclusive=True)
+        sender_inc = m["sender_inc"]
+        sender = self._alias_of(sender_inc)
         receipt = {"outcome": outcome, "decided_by": inc or HUMAN, "alias": alias, "decided_at": _now(),
                    "kind": m["kind"], "reply_message_id": None, "note": note}
         # Commit the decision before publishing any reply. A missing reply never undoes a decision.
         try:
             _write_json(path, receipt, exclusive=True)
         except FileExistsError:
+            if (_read_json(path) or {}).get("outcome") == "withdrawn":
+                raise AgentdmError("the sender withdrew this request when they accepted yours; yours stands") from None
             raise AgentdmError("message already has an outcome; the first decision stands") from None
         reply = None
         try:
@@ -916,8 +976,9 @@ class Store:
                 _write_json(path, receipt)
         except (AgentdmError, OSError, ValueError):
             pass  # status remains authoritative even when delivery or receipt enrichment failed
+        withdrawn = [c["message_id"] for c in crossed or ()] if crossed_choice == "withdraw_mine" else []
         return {"message_id": message_id, "outcome": outcome, "reply_message_id": reply,
-                "reply_to": sender, "kind": m["kind"]}
+                "reply_to": sender, "kind": m["kind"], **({"withdrawn": withdrawn} if withdrawn else {})}
 
     @serialized
     def status(self, message_id):
@@ -939,6 +1000,7 @@ class Store:
             return {"state": "acknowledged", **_read_json(self._p("acks", f"{key}.json")), **extra}
         offer = _read_json(self._p("offers", f"{key}.json"))
         if offer:
+            offer.pop("crossed", None)                  # for the recipient: it quotes the recipient's own mail
             return {"state": "offered", **offer, **extra}
         return {"state": "queued"}
 

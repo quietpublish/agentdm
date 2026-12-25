@@ -1,8 +1,9 @@
 """Human CLI. The human is a participant with fixed alias `human`."""
 import json, os, sys, time
 from . import version_text
-from .store import resolve_store, find_store, git_common_dir, HUMAN, AgentdmError, KINDS
+from .store import resolve_store, find_store, git_common_dir, HUMAN, AgentdmError, KINDS, Crossed
 from . import notify
+from .awareness import crossing_note
 
 USAGE = """agentdm - local DMs between agent sessions in this project
 
@@ -19,6 +20,7 @@ USAGE = """agentdm - local DMs between agent sessions in this project
   agentdm inbox                        fetch messages addressed to `human` (marks them offered)
   agentdm ack <message-id>             acknowledge reading; for a request this is not acceptance
   agentdm accept <message-id> [note]   answer a request kind: records the outcome, replies to the sender
+                                       (--withdraw-mine or --keep-both first, if it crossed with yours)
   agentdm decline <message-id> [reason]
   agentdm status <message-id>          queued | offered | acknowledged, plus outcome once decided
   agentdm claims                       all claims with state held | stale | released, and who contests them
@@ -39,6 +41,8 @@ USAGE = """agentdm - local DMs between agent sessions in this project
   agentdm --version                    version, Git revision and location of this copy
 Project is $AGENTDM_PROJECT_DIR or the current directory (any subdir or worktree of the repo).
 """
+
+CROSSED_FLAGS = ("--keep-both", "--withdraw-mine")
 
 
 def _notify_form_ok(args):
@@ -114,7 +118,9 @@ def main(argv=None):
         print(version_text()); return 0
     cmd, args = argv[0], argv[1:]
     # Validate usage before resolving a project or creating any local state.
-    kind, about_claim = "note", None
+    kind, about_claim, crossed_choice = "note", None, None
+    if cmd == "accept" and args[:1] in (["--withdraw-mine"], ["--keep-both"]):
+        crossed_choice = args.pop(0)[2:].replace("-", "_")
     if cmd == "send":
         # Options go before the recipient or in complete pairs at the end. -- protects literal body text.
         options = {}
@@ -179,11 +185,14 @@ def main(argv=None):
             for m in store.inbox(HUMAN, None):
                 asks = "  (request: accept or decline)" if m["expects_outcome"] and not m.get("outcome") else ""
                 print(f"--- {m['message_id']}  from {m['from']}  [{m['kind']}]{asks} {m['subject']}\n{m['body']}")
+                if "crossed" in m:
+                    print("agentdm: " + crossing_note(m["crossed"], *CROSSED_FLAGS))
         elif cmd == "ack":
             store.ack(HUMAN, None, args[0]); print("acknowledged")
         elif cmd in ("accept", "decline"):
             outcome = "accepted" if cmd == "accept" else "declined"
-            result = store.decide(HUMAN, None, args[0], outcome, " ".join(args[1:]))
+            result = store.decide(HUMAN, None, args[0], outcome, " ".join(args[1:]),
+                                  crossed_choice=crossed_choice)
             notify.notify(store, {"event": "outcome", "by": HUMAN, "to": result["reply_to"],
                                   "kind": result["kind"], "outcome": outcome, "message_id": args[0]}, sync=True)
             if result["reply_message_id"]:
@@ -262,6 +271,8 @@ def main(argv=None):
     except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
         print(f"agentdm: {cmd} unavailable ({type(exc).__name__})", file=sys.stderr)
         return 1
+    except Crossed as exc:
+        print(f"agentdm: nothing recorded. {crossing_note(exc.crossed, *CROSSED_FLAGS)}", file=sys.stderr); return 1
     except AgentdmError as exc:
         print(f"agentdm: {exc}", file=sys.stderr); return 1
     return 0
