@@ -246,6 +246,16 @@ MUTATIONS = [
      "test_first_run.FirstRun.test_fr05_server_started_by_hand_explains_itself_and_stops_cleanly"),
     ("unknown-id-as-unoffered", "agentdm/store.py", "if self._find(alias, message_id) is None:", "if False:",
      "test_first_run.FirstRun.test_fr06_an_unknown_message_id_is_called_unknown"),
+    ("setup-without-asking", "agentdm/setup.py", "    elif not _confirmed(yes):", "    elif False:",
+     "test_setup.Setup.test_su01_without_a_yes_nothing_changes"),
+    ("setup-replaces-customised", "agentdm/setup.py", 'if not entry["plain"] or not', "if not",
+     "test_setup.Setup.test_su05_anything_customised_is_left_alone"),
+    ("setup-replaces-foreign-link", "agentdm/setup.py", 'if target.endswith("/bin/agentdm"):', "if target:",
+     "test_setup.Setup.test_su06_a_file_at_the_link_is_never_replaced"),
+    ("setup-check-registers", "agentdm/setup.py", 'env=dict(os.environ, AGENTDM_DISABLE="1")', "env=dict(os.environ)",
+     "test_setup.Setup.test_su03_yes_links_registers_and_is_repeatable"),
+    ("setup-repeats-finished-step", "agentdm/setup.py", "for command in left)", "for command in commands)",
+     "test_setup.Setup.test_su09_after_a_half_finished_replacement_only_the_rest_is_shown"),
 ]
 
 

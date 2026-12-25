@@ -6,6 +6,8 @@ from . import notify
 
 USAGE = """agentdm - local DMs between agent sessions in this project
 
+  agentdm setup [--host claude|codex] [--yes]
+                                       link this command and register the server; lists changes and asks first
   agentdm watch [--once]               live sessions, mail counts, waits and claims (one snapshot when piped)
   agentdm doctor                       explain presence, unreadable mailboxes and stale claims
   agentdm who [--all]                  roster with presence / availability / claims (--all shows offline provisional rows)
@@ -129,6 +131,19 @@ def main(argv=None):
                 options[args[-2]] = args[-1]
                 args = args[:-2]
         kind, about_claim = options.get("--kind", "note"), options.get("--about-claim")
+    if cmd == "setup":
+        from .setup import parse, setup
+        options = parse(args)
+        if options is None:
+            print(USAGE, file=sys.stderr)
+            return 2
+        try:
+            return setup(os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd(), *options)
+        except KeyboardInterrupt:
+            return 130
+        except AgentdmError as exc:
+            print(f"agentdm: {exc}", file=sys.stderr)
+            return 1
     arity = {"watch": (0, 1), "doctor": (0, 0), "who": (0, 1), "check": (1, None), "send": (2, None), "inbox": (0, 0), "ack": (1, 1),
              "accept": (1, None), "decline": (1, None),
              "status": (1, 1), "claims": (0, 0), "release": (1, 1), "tail": (0, 0),

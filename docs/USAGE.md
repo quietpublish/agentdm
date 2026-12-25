@@ -308,6 +308,7 @@ Run the `agentdm` command linked in [Getting started](GETTING_STARTED.md) from
 your target project. The following list shows its arguments:
 
 ```text
+setup [--host claude|codex] [--yes]
 who [--all]
 watch [--once]
 doctor

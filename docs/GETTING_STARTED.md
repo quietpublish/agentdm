@@ -6,69 +6,41 @@ Start with the MCP server only. It works without lifecycle or prompt hooks;
 `transport-only` is a valid result when your host has not supplied a reliable
 session binding. Do not invent a session ID to make the roster look online.
 
-## 1. Get the source and link the command
+## 1. Get the source
 
 You need Python 3.9+, Git, macOS or Linux, and a local filesystem. The recorded
 interpreter checks cover 3.9, 3.11 and 3.14, not every minor version. There is
-no package or installer: agentdm runs from its source checkout, with no virtual
-environment or pip dependencies. If you have not cloned it yet, choose a folder
-where it can stay, because host settings will refer to it:
+no package: agentdm runs from its source checkout, with no virtual environment
+or pip dependencies. Clone it where it can stay, because host settings will
+refer to it, and review the source before connecting it to a host:
 
 ```bash
-git clone https://github.com/quietpublish/agentdm.git
-cd agentdm
+git clone https://github.com/quietpublish/agentdm.git ~/agentdm
 ```
 
-Review the source before connecting it to a host. Then, **in the agentdm
-checkout**, link the `agentdm` command and note two paths for step 2:
+## 2. Set up your project
 
-```bash
-mkdir -p ~/.local/bin
-ln -sf "$(pwd -P)/bin/agentdm" ~/.local/bin/agentdm
-export PATH="$HOME/.local/bin:$PATH"
-agentdm_root="$(pwd -P)"
-agentdm_python="$(python3 -c 'import sys; print(sys.executable)')"
-agentdm --version
-```
-
-The last command prints the version, revision and checkout path. If a new
-terminal later says `command not found`, add that same `export PATH` line to
-`~/.zshrc` or `~/.bashrc`. The two variables last only as long as this terminal,
-and only step 2 needs them. The absolute interpreter path stops a GUI host
-silently selecting a different Python.
-
-## 2. Connect from your project
-
-In the same terminal, change to the Git project whose sessions should share a
-mailbox—not the agentdm source checkout unless that is your project:
+Run setup from the Git project whose sessions should share a mailbox, not from
+the agentdm checkout unless that is your project:
 
 ```bash
 cd "/absolute/path/to/your-project"
+~/agentdm/bin/agentdm setup
 ```
 
-Replace that placeholder with your project path. Choose the command for your host.
+It checks that the server starts, lists each change with the exact command, and
+asks before making any:
 
-### Claude Code
+- links `~/.local/bin/agentdm` to this checkout;
+- registers the server with Claude Code **for this project**. Run setup again in
+  each further project;
+- registers the server with Codex **for all your projects**.
 
-```bash
-claude mcp add --scope local --transport stdio agentdm -- "$agentdm_python" "$agentdm_root/bin/agentdm-server"
-```
-
-This uses Claude's local project scope. Review the registration before opening
-or reconnecting the host. Use `--scope user` only if you deliberately want the
-server configured across projects. [Claude MCP configuration](https://code.claude.com/docs/en/mcp)
-documents scopes and connection management.
-
-### Codex
-
-```bash
-codex mcp add agentdm -- "$agentdm_python" "$agentdm_root/bin/agentdm-server"
-```
-
-This CLI command writes user-level MCP configuration. For a project-only setup,
-instead add an `mcp_servers.agentdm` entry to that project's `.codex/config.toml`,
-with the same absolute command/arguments; do not configure both copies. Review
-project trust before use. See [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp).
+Use `--host claude` or `--host codex` to choose one, and `--yes` to skip the
+question. Running it again is safe. It leaves alone, and tells you about, any
+agentdm registration with your own settings and any other file at the link's
+path. If it prints an `export PATH` line, add that line to your shell settings
+and open a new terminal.
 
 ### Check the connection
 
@@ -87,6 +59,38 @@ Launch the host in your target project. The server resolves the project from
 If your host supplies the wrong working directory, explicitly configure
 `AGENTDM_PROJECT_DIR` for that server and project; do not globally pin unrelated
 projects to one mailbox.
+
+### Register by hand
+
+Use this instead of setup if you want another scope. From your project, with the
+absolute path of the Python you want the host to use:
+
+```bash
+agentdm_root="$HOME/agentdm"
+agentdm_python="$(python3 -c 'import sys; print(sys.executable)')"
+```
+
+For Claude Code:
+
+```bash
+claude mcp add --scope local --transport stdio agentdm -- "$agentdm_python" "$agentdm_root/bin/agentdm-server"
+```
+
+This uses Claude's local project scope. Review the registration before opening
+or reconnecting the host. Use `--scope user` only if you deliberately want the
+server configured across projects. [Claude MCP configuration](https://code.claude.com/docs/en/mcp)
+documents scopes and connection management.
+
+For Codex:
+
+```bash
+codex mcp add agentdm -- "$agentdm_python" "$agentdm_root/bin/agentdm-server"
+```
+
+This CLI command writes user-level MCP configuration. For a project-only setup,
+instead add an `mcp_servers.agentdm` entry to that project's `.codex/config.toml`,
+with the same absolute command/arguments; do not configure both copies. Review
+project trust before use. See [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp).
 
 ## 3. Register and send a first message
 
@@ -132,16 +136,11 @@ with, even after the files change.
 If you move or rename the checkout, the link and both host registrations still
 point to the old path. Claude Code reports `Failed to connect`. Codex goes on
 showing `enabled`. Your messages and claims are not affected. In the new
-location, set the link and the two paths again:
+location, run setup again from each project, using the new path:
 
 ```bash
-ln -sf "$(pwd -P)/bin/agentdm" ~/.local/bin/agentdm
-agentdm_root="$(pwd -P)"
-agentdm_python="$(python3 -c 'import sys; print(sys.executable)')"
+"/new/path/to/agentdm/bin/agentdm" setup
 ```
-
-Then, from your project, remove each registration as shown under
-[Remove agentdm](#remove-agentdm) and repeat step 2.
 
 ## Troubleshooting
 

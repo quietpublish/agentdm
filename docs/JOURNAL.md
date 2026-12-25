@@ -2,6 +2,20 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-24 — Setup may only replace what it could have written
+
+`agentdm setup` turns the guide's linking and registration into one command. It
+prints the exact host commands and asks. The hard part was a second run: after a
+move it must replace the old entry, yet an entry can carry an alias, a token or
+a wrapper that setup cannot rebuild. It replaces only a plain entry for an
+agentdm server. Anything else is left alone, named and reported as unfinished.
+
+Claude Code will not overwrite an entry, so a replacement is a removal and then
+an addition. If the addition fails, the command shown to finish by hand must be
+the addition alone. Our first version repeated the removal, which would have
+failed again. Claude Code offers no JSON form of `mcp get`, so setup reads its
+labelled text and refuses when a label is missing.
+
 ## 2026-12-24 — Installing it was the untested part
 
 A fresh agent followed the README in an empty home folder with system Python
