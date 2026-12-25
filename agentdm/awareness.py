@@ -130,3 +130,16 @@ def briefing(store, inc, since=None):
     return {"alias": alias, "as_of": now, "claims": claims, "pending": pending,
             "accepted": accepted[:10], "releases": releases[:10],
             "truncated": len(accepted) > 10 or len(releases) > 10}
+
+
+def crossing_note(crossed, keep="crossed=keep_both", withdraw="crossed=withdraw_mine"):
+    """What the reader can still do. Both sides may be deciding now, so the first acceptance settles it."""
+    if crossed is None:
+        return "agentdm could not check whether this crossed a request of yours. Compare it with any you sent them."
+    mine = "; ".join(f"{c['message_id']} ({'they accepted it' if c['outcome'] else 'unanswered'})" for c in crossed)
+    head = f"This request crossed with yours: {mine}. Neither of you had read the other's. "
+    if any(c["outcome"] for c in crossed):
+        return head + ("If the two conflict, yours already stands: decline this one. "
+                       f"If both can happen, accept with {keep}.")
+    return head + (f"If the two conflict, either accept this one with {withdraw}, which withdraws yours, "
+                   f"or decline it to keep yours. If both can happen, accept with {keep}.")

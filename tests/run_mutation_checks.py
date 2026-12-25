@@ -256,6 +256,17 @@ MUTATIONS = [
      "test_setup.Setup.test_su03_yes_links_registers_and_is_repeatable"),
     ("setup-repeats-finished-step", "agentdm/setup.py", "for command in left)", "for command in commands)",
      "test_setup.Setup.test_su09_after_a_half_finished_replacement_only_the_rest_is_shown"),
+    ("crossed-accept-not-paused", "agentdm/store.py", 'if crossed and crossed_choice != "keep_both":', 'if crossed and crossed_choice == "withdraw_mine":',
+     "test_crossed.Crossed.test_cr01_two_polite_agents_cannot_both_yield"),
+    ("withdraws-an-accepted-request", "agentdm/store.py", 'if crossed_choice is None or any(c["outcome"] for c in crossed):', "if crossed_choice is None:",
+     "test_crossed.Crossed.test_cr09_an_accepted_proposal_cannot_be_withdrawn"),
+    ("read-request-as-crossed", "agentdm/store.py", 'if offer and m["message_id"] not in', 'if False and m["message_id"] not in',
+     "test_crossed.Crossed.test_cr02_a_request_sent_after_reading_theirs_has_not_crossed"),
+    ("mutual-review-as-crossed", "agentdm/store.py", 'if k != "review-request")', "if k)",
+     "test_crossed.Crossed.test_cr03_mutual_reviews_and_notes_do_not_warn"),
+    ("uncheckable-as-uncrossed", "agentdm/store.py", "            return crossed\n        except (AgentdmError, OSError, ValueError, TypeError, KeyError):\n            return None",
+     "            return crossed\n        except (AgentdmError, OSError, ValueError, TypeError, KeyError):\n            return []",
+     "test_crossed.Crossed.test_cr08_an_unreadable_peer_mailbox_is_not_reported_as_no_crossing"),
 ]
 
 

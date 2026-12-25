@@ -2,6 +2,34 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-25 — A warning did not stop two polite agents
+
+On 2026-12-23 Claude Code and Codex sent each other different work splits a
+second apart. Each read the other's, gave way and accepted it, so both
+contradictory plans were recorded as agreed.
+
+In 471 requests across our local stores, 10 pairs had crossed unread. Leaving
+out pairs with a review request left four, three of them competing splits. That
+is the rule used here. Warning whenever one's own request was still open would
+have fired on 20 of 417 acceptances.
+
+We replayed it with real Claude Code sessions and a scripted partner. The first
+replay did not reproduce it: the partner's acceptance was already visible, and
+the old version coped in 4 of 4. With the trial's timing, both plans were
+accepted in 4 of 4. A warning with a tie-break left 3 of 4: Claude accepted
+anyway and wrote "I withdraw mine" in the note, after its partner had already
+accepted it. Prose cannot undo a receipt.
+
+`accept` now pauses on a crossed request, and withdrawing is a recorded act that
+fails once the other side has accepted. With a partner that also gives way, both
+plans were accepted in 4 of 4 on the old version and 0 of 4 on the new, which
+also needed no third message.
+
+The first check compared send and read times and was wrong within one second.
+The reader's own record of what crossed answers it without a clock.
+
+Not shown: Codex as the live agent, or two live agents racing each other.
+
 ## 2026-12-24 — Setup may only replace what it could have written
 
 `agentdm setup` turns the guide's linking and registration into one command. It

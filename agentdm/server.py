@@ -5,11 +5,11 @@ Writes to stdout ONLY in response to a request. Never pushes. Logs go to stderr.
 import json, math, os, re, select, sys, time
 from . import __version__, version_text
 from .host import client_family, host_family
-from .store import (resolve_store, AgentdmError, AliasHeld, ClaimConflict, Superseded,
+from .store import (resolve_store, AgentdmError, AliasHeld, ClaimConflict, Crossed, CROSSED_CHOICES, Superseded,
                     KINDS, REQUEST_KINDS, validate_alias, _mid_key, _validate_claim_id)
 from . import notify
 from .presence import PresenceHold
-from .awareness import unread_count, envelope, briefing
+from .awareness import unread_count, envelope, briefing, crossing_note
 from .protocol import (InvalidMessage, InvalidToolNumber, decode_message, valid_request_id,
                        argument_error, LEGACY_VERSIONS, META, MODERN_VERSION)
 
@@ -60,8 +60,9 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"limit": {"type": "number", "minimum": 1, "default": INBOX_LIMIT}}}},
     {"name": "ack", "description": "Acknowledge a message by Message-ID after reading it. For a request kind this records only that you read it; it is not acceptance.",
      "inputSchema": {"type": "object", "required": ["message_id"], "properties": {"message_id": {"type": "string"}}}},
-    {"name": "accept", "description": "Accept a request-kind message (question|handoff|review-request|claim) that inbox offered me. Records an outcome receipt and attempts a reply to the original sender. Accepting is not completion; only one outcome per message.",
-     "inputSchema": {"type": "object", "required": ["message_id"], "properties": {"message_id": {"type": "string"}, "note": {"type": ["string", "null"]}}}},
+    {"name": "accept", "description": "Accept a request-kind message (question|handoff|review-request|claim) that inbox offered me. Records an outcome receipt and attempts a reply to the original sender. Accepting is not completion; only one outcome per message. status=crossed means nothing was recorded: you each sent a request before reading the other's, so choose with crossed.",
+     "inputSchema": {"type": "object", "required": ["message_id"], "properties": {"message_id": {"type": "string"}, "note": {"type": ["string", "null"]},
+         "crossed": {"type": "string", "enum": list(CROSSED_CHOICES), "description": "Only after status=crossed. withdraw_mine withdraws your own crossed request and accepts this one. keep_both accepts this one too, when both can happen."}}}},
     {"name": "decline", "description": "Decline a request-kind message that inbox offered me, with a reason. Records an outcome receipt and attempts a reply to the original sender. Only one outcome per message.",
      "inputSchema": {"type": "object", "required": ["message_id"], "properties": {"message_id": {"type": "string"}, "reason": {"type": ["string", "null"]}}}},
     {"name": "claim", "description": "Declare advisory ownership of files or directories in this project. Use if_clear=true to check and claim together. "
@@ -427,7 +428,11 @@ class Server:
         if name in ("accept", "decline"):
             outcome = "accepted" if name == "accept" else "declined"
             note = a.get("note" if name == "accept" else "reason")
-            result = s.decide(self.alias, self.inc, a["message_id"], outcome, "" if note is None else note)
+            try:
+                result = s.decide(self.alias, self.inc, a["message_id"], outcome, "" if note is None else note,
+                                  crossed_choice=a.get("crossed"))
+            except Crossed as exc:
+                return {"status": "crossed", "recorded": False, "crossed": exc.crossed, "next": crossing_note(exc.crossed)}
             notify.notify(s, {"event": "outcome", "by": self.alias, "to": result["reply_to"],
                               "kind": result["kind"], "outcome": outcome, "message_id": a["message_id"]})
             return {k: v for k, v in result.items() if k not in ("reply_to", "kind")}
@@ -564,6 +569,8 @@ def render(name, payload):
             if m.get("outcome_for"):
                 frame = (f"This reply carries a receipt: outcome {m['outcome_for']['outcome']} is recorded on "
                          f"{m['outcome_for']['message_id']}; check it with status, not from this reply's kind.\n")
+            if "crossed" in m:
+                frame += crossing_note(m["crossed"]) + "\n"
             data = frame + json.dumps({k: v for k, v in m.items() if k != "body"}, indent=1) + "\n---\n" + m["body"]
             data = re.sub(r"<(?=/?untrusted-agent-message\b)", "&lt;", data, flags=re.I)
             parts.append(PREAMBLE + data + "\n</untrusted-agent-message>")

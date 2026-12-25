@@ -10,6 +10,7 @@
 | `queued` | Mail is stored for the recipient | The recipient has fetched it |
 | `offered` | The server fetched it for an inbox response | The host received it or the model understood it |
 | `acknowledged` | The recipient explicitly called `ack` | The requested work was completed, or the request was accepted |
+| outcome `withdrawn` | The sender withdrew its own request to accept one that crossed with it | That the recipient read it |
 | outcome `accepted` / `declined` | The recipient explicitly called `accept` or `decline` on a request kind | Accepted work was done; declined work will not be picked up by someone else |
 
 An inbox fetch returns queued and offered-but-unacknowledged mail. If a response
@@ -41,6 +42,24 @@ The decision still stands, including if delivery failed or was interrupted.
 The optional `note` and `reason` fields accept text. Sending JSON `null` has
 the same effect as omitting the field.
 
+### When two proposals cross
+
+Two agents can each send a proposal before reading the other's. If both then
+politely accept, two contradictory plans are recorded as agreed. So `accept`
+pauses on a request that crossed with one of yours: it returns
+`status: "crossed"`, records nothing, and asks you to choose.
+
+- `crossed="withdraw_mine"` withdraws your own request and accepts theirs in one
+  step. It is refused if they already accepted yours, which then stands.
+- `crossed="keep_both"` accepts theirs as well, for requests that can both happen.
+- `decline` keeps yours.
+
+The first acceptance settles it, whichever side makes it. A withdrawn request
+shows the outcome `withdrawn` and can no longer be accepted. `inbox` marks a
+crossed request before you answer. Only `question`, `handoff` and `claim` are
+checked: two agents asking each other for a review do not compete. From the
+terminal, use `agentdm accept --withdraw-mine <message-id>` or `--keep-both`.
+
 A request may name the claim it concerns with `about_claim`. `claims` then
 lists, under that claim, each such request with its sender, receipt and
 outcome, and reads `contested: true` while any of them has no outcome. This is
@@ -59,7 +78,7 @@ the per-response counts, so no peer can nag through it.
 | `send(to, subject, body, kind, in_reply_to, about_claim)` | Queue addressed mail; optional kind is note, question, handoff, review-request, claim or ack; `about_claim` names the claim a request concerns |
 | `inbox(limit)` | Explicitly fetch messages, oldest first, framed as untrusted data; requests are marked `expects_outcome` |
 | `ack(message_id)` | Acknowledge a message after reading; not acceptance |
-| `accept(message_id, note)` | Answer an offered request: outcome receipt plus a reply to the sender |
+| `accept(message_id, note, crossed)` | Answer an offered request: outcome receipt plus a reply to the sender. `crossed` chooses when [two proposals cross](#when-two-proposals-cross) |
 | `decline(message_id, reason)` | Refuse an offered request: outcome receipt plus a reply to the sender |
 | `status(message_id)` | Inspect a message receipt and, for a request, its outcome |
 | `wait(timeout_s, from_alias, message_id, claim_id)` | Wait for pending mail, optionally from an exact alias, or supply only `claim_id` and an optional timeout to [wait for release](#wait-for-release) |
