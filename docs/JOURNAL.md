@@ -2,6 +2,31 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-24 — Installing it was the untested part
+
+A fresh agent followed the README in an empty home folder with system Python
+3.9.6. It got two host registrations exchanging messages, so the guide was
+correct. It was also only correct in one terminal: every human command depended
+on two shell variables, and a new terminal answered `permission denied`. The
+obvious remedy, linking `bin/agentdm` onto PATH, crashed with
+`ModuleNotFoundError` because the launcher looked for its package beside the
+link. No test had ever run it that way.
+
+Launchers now resolve links. `--version` names the revision and checkout, since
+two different copies both called themselves 0.0.3. A folder outside Git, an
+unknown Message-ID and a server started by hand each say what is wrong. The
+guide gained connection checks, updating, moving and removal.
+
+A second fresh agent then followed the revised guide through all of those. It
+found that our new update block could run `git pull` in the reader's own
+project: when `agentdm` is not found, `cd "$(...)"` stays where it is and the
+next line carries on. We had reviewed that block and missed it. Two real Claude
+Code sessions also exchanged and acknowledged a note through the revised build.
+
+Not shown: Codex running a turn on this build, Linux, or a person on a second
+machine. The second-machine gate stays open. The guide's final wording changed
+after the second trial.
+
 ## 2026-12-22 — Coordination fails after the first claim, not at it
 
 Claude Code and Codex worked for about an hour in one Darker checkout, on real

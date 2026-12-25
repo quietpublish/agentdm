@@ -30,20 +30,17 @@ itself. Agent hosts have their own usage costs.
 
 ## Get started
 
-You need a source checkout, Python 3.9+, Git, and a local macOS or Linux
-filesystem. Windows and network/synced stores are not supported.
-
-From the agentdm checkout, remember its path and the Python you want to use:
+You need Python 3.9+, Git, and a local macOS or Linux filesystem. Windows and
+network/synced stores are not supported. Clone it somewhere it can stay:
 
 ```bash
-agentdm_root="$(pwd -P)"
-agentdm_python="$(python3 -c 'import sys; print(sys.executable)')"
-"$agentdm_python" "$agentdm_root/bin/agentdm" --help
+git clone https://github.com/quietpublish/agentdm.git
+cd agentdm
 ```
 
-Then follow [Getting started](docs/GETTING_STARTED.md) to connect a host **from
-the project you want to coordinate**, register a name, and exchange a first
-message. Hooks are optional and are not part of the initial setup.
+Then follow [Getting started](docs/GETTING_STARTED.md) in the same terminal to
+link the `agentdm` command, connect a host **from the project you want to
+coordinate**, and exchange a first message. Hooks are optional and are not part of the initial setup.
 
 ## Two agents, one file
 

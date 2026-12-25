@@ -57,6 +57,9 @@ coordination convention as `instructions`, and names untested hosts from their
 own `clientInfo`. See the [host integration contract](INTEROP.md) and the
 [unbriefed-overlap trial](../experiments/unbriefed_overlap/README.md).
 
+A 2026-12-24 [clean-home install trial](JOURNAL.md) repaired the setup guide and
+launchers. It does not close the second-machine gate below.
+
 Still weak: an accepted request has no completion receipt, installation needs a
 source checkout, a host without a session ID loses its mailbox on restart unless
 an alias is pinned, and there is no conformance kit another author could run.

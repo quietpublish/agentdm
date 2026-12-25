@@ -54,7 +54,7 @@ MUTATIONS = [
      "test_intents.IntentAcceptance.test_in01_decline_is_a_receipt_separate_from_ack_and_replies_to_the_sender"),
     ("outcome-on-informational-kind", "agentdm/store.py", 'if m["kind"] not in REQUEST_KINDS:', 'if False:',
      "test_intents.IntentAcceptance.test_in02_outcomes_need_an_offered_request_kind"),
-    ("outcome-without-offer", "agentdm/store.py", 'if not offer:\n            raise AgentdmError("message was never offered to that alias")\n        if offer["offered_to"] != (inc or HUMAN):',
+    ("outcome-without-offer", "agentdm/store.py", 'if not offer:\n            raise self._not_offered(alias, message_id)\n        if offer["offered_to"] != (inc or HUMAN):',
      'if offer and offer["offered_to"] != (inc or HUMAN):',
      "test_intents.IntentAcceptance.test_in02_outcomes_need_an_offered_request_kind"),
     ("envelope-unavailable-as-zero", "agentdm/awareness.py", 'return "unavailable"', 'return {"unread": 0, "pending_requests": 0}',
@@ -236,6 +236,16 @@ MUTATIONS = [
      "test_interop.Interop.test_io21_answering_a_request_lets_the_next_page_through"),
     ("index-hides-unreadable-mail", "agentdm/store.py", "if not os.access(path, os.R_OK):", "if False:",
      "test_failures.T12CountNudge.test_mailbox_read_failure_is_unavailable_not_silence"),
+    ("launcher-link", "bin/agentdm", "os.path.realpath", "os.path.abspath",
+     "test_first_run.FirstRun.test_fr01_launchers_work_through_a_link"),
+    ("wrong-folder-unnamed", "agentdm/cli.py", "git_common_dir(project)  # outside Git, this names the real problem", "pass",
+     "test_first_run.FirstRun.test_fr02_every_view_names_the_wrong_folder"),
+    ("server-help-registers", "agentdm/server.py", 'if argv[:1] in (["-h"], ["--help"]):', "if False:",
+     "test_first_run.FirstRun.test_fr04_server_help_registers_nobody"),
+    ("silent-terminal-server", "agentdm/server.py", "if sys.stdin.isatty():", "if False:",
+     "test_first_run.FirstRun.test_fr05_server_started_by_hand_explains_itself_and_stops_cleanly"),
+    ("unknown-id-as-unoffered", "agentdm/store.py", "if self._find(alias, message_id) is None:", "if False:",
+     "test_first_run.FirstRun.test_fr06_an_unknown_message_id_is_called_unknown"),
 ]
 
 

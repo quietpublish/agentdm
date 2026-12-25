@@ -3,6 +3,7 @@
 Writes to stdout ONLY in response to a request. Never pushes. Logs go to stderr.
 """
 import json, math, os, re, select, sys, time
+from . import __version__, version_text
 from .host import client_family, host_family
 from .store import (resolve_store, AgentdmError, AliasHeld, ClaimConflict, Superseded,
                     KINDS, REQUEST_KINDS, validate_alias, _mid_key, _validate_claim_id)
@@ -18,7 +19,7 @@ WAIT_CAP_S = 55.0                                   # host timeout compatibility
 DEFAULT_BUDGET_S = 600.0
 MAX_LINE_BYTES = 16 * 1024 * 1024
 INBOX_LIMIT = 25
-SERVER_INFO = {"name": "agentdm", "version": "0.0.3"}
+SERVER_INFO = {"name": "agentdm", "version": __version__}
 
 # Hosts show this to the model at connection. Three trials (docs/JOURNAL.md 2026-09-13 to 09-14) found the
 # instruction, not the mechanism, decides whether agents coordinate, so the convention ships with the tools.
@@ -577,8 +578,29 @@ def serve(env=None):
     if not server.disabled:
         sys.stderr.write(server.error + "\n" if server.error else
                          f"agentdm: {server.alias} ({server.family}) registered in {server.store.path}\n")
+    if sys.stdin.isatty():
+        sys.stderr.write("agentdm-server: an agent host starts this for you and talks to it over stdin. "
+                         "Nothing to type here; press Ctrl-C to stop.\n")
     server.serve_forever()
 
 
+def main(argv=None):
+    """People run this by hand to see whether it works. Answer them before registering anyone."""
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] in (["-h"], ["--help"]):
+        print("agentdm-server - the MCP server an agent host starts for each session (stdio)\n\n"
+              "Register it with your host instead of running it: see docs/GETTING_STARTED.md.\n"
+              "The command for people is agentdm. Use --version to see which copy this is.")
+        return 0
+    if argv[:1] == ["--version"]:
+        print(version_text())
+        return 0
+    try:
+        serve()
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
 if __name__ == "__main__":
-    serve()
+    sys.exit(main())

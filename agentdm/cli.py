@@ -1,6 +1,7 @@
 """Human CLI. The human is a participant with fixed alias `human`."""
 import json, os, sys, time
-from .store import resolve_store, find_store, HUMAN, AgentdmError, KINDS
+from . import version_text
+from .store import resolve_store, find_store, git_common_dir, HUMAN, AgentdmError, KINDS
 from . import notify
 
 USAGE = """agentdm - local DMs between agent sessions in this project
@@ -33,6 +34,7 @@ USAGE = """agentdm - local DMs between agent sessions in this project
   agentdm notify cap <n>               at most n pushes per sender per hour (default 20)
   agentdm notify test                  send one synthetic push now and print the result
   agentdm notify off                   remove the setting
+  agentdm --version                    version, Git revision and location of this copy
 Project is $AGENTDM_PROJECT_DIR or the current directory (any subdir or worktree of the repo).
 """
 
@@ -74,13 +76,21 @@ def _glance():
     return 0
 
 
+def _existing_store():
+    """The project's store for commands that must not create one; says which of two things is missing."""
+    project = os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd()
+    store = find_store(project)
+    if store is None:
+        git_common_dir(project)  # outside Git, this names the real problem
+        raise AgentdmError("no agentdm store for this project yet: no agent has connected here. "
+                           "If one has, compare its whoami store and XDG_STATE_HOME.")
+    return store
+
+
 def _check(paths):
     """Exit 0 for no overlap, 1 for overlaps and 2 when no answer is available."""
     try:
-        store = find_store(os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd())
-        if store is None:
-            raise AgentdmError("no agentdm store for this project")
-        conflicts = store.claim_conflicts(paths)
+        conflicts = _existing_store().claim_conflicts(paths)
     except (AgentdmError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         reason = str(exc) if isinstance(exc, AgentdmError) else type(exc).__name__
         print(f"agentdm: check unavailable ({reason})", file=sys.stderr)
@@ -98,6 +108,8 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help"):
         print(USAGE); return 0
+    if argv == ["--version"]:
+        print(version_text()); return 0
     cmd, args = argv[0], argv[1:]
     # Validate usage before resolving a project or creating any local state.
     kind, about_claim = "note", None
@@ -134,8 +146,7 @@ def main(argv=None):
     try:
         if cmd in ("watch", "doctor"):
             from .monitor import monitor
-            store = find_store(os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd())
-            return monitor(store, once=bool(args), diagnose=cmd == "doctor")
+            return monitor(_existing_store(), once=bool(args), diagnose=cmd == "doctor")
         if cmd == "check":
             return _check(args)
         if cmd == "glance":
