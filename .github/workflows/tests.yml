@@ -1,7 +1,9 @@
 name: Behavioral contracts
 
 on:
+  # A branch with a pull request would otherwise run twice and queue for twice the macOS machines.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
