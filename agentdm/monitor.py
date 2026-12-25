@@ -85,8 +85,6 @@ def snapshot(store, *, diagnose=False):
 
 
 def monitor(store, *, once=False, diagnose=False):
-    if store is None:
-        raise AgentdmError("no agentdm store for this project. Check the checkout and XDG_STATE_HOME.")
     live = not once and not diagnose and sys.stdout.isatty()
     try:
         if live:

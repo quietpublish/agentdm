@@ -86,6 +86,9 @@ def _overlaps(tree, path):
 def _git(project_dir, *args):
     r = subprocess.run(["git", "-C", project_dir, *args], capture_output=True, text=True)
     if r.returncode != 0:
+        if "not a git repository" in r.stderr:
+            raise AgentdmError(f"{project_dir} is not in a Git project. "
+                               "Change to your project's folder, or set AGENTDM_PROJECT_DIR to it.")
         raise AgentdmError(f"git {' '.join(args)} failed in {project_dir}: {r.stderr.strip()}")
     return r.stdout.strip()
 
@@ -796,6 +799,11 @@ class Store:
             return self._parse(path) if header["message_id"] == message_id else header
         return next((m for m in self._scan(alias, read) if m["message_id"] == message_id), None)
 
+    def _not_offered(self, alias, message_id):
+        if self._find(alias, message_id) is None:
+            return AgentdmError(f"no message with that ID in {alias}'s mailbox; check the ID")
+        return AgentdmError("message was never offered to that alias")
+
     def inbox(self, alias, inc):
         return self.inbox_page(alias, inc)[0]
 
@@ -857,7 +865,7 @@ class Store:
         key = _mid_key(message_id)
         offer = _read_json(self._p("offers", f"{key}.json"))
         if not offer:
-            raise AgentdmError("message was never offered to that alias")
+            raise self._not_offered(alias, message_id)
         if offer["offered_to"] != (inc or HUMAN):
             raise AgentdmError("message was offered to a different incarnation; fetch it first")
         _write_json(self._p("acks", f"{key}.json"), {"acked_by": inc or HUMAN, "alias": alias, "acked_at": _now()})
@@ -873,7 +881,7 @@ class Store:
         key = _mid_key(message_id)
         offer = _read_json(self._p("offers", f"{key}.json"))
         if not offer:
-            raise AgentdmError("message was never offered to that alias")
+            raise self._not_offered(alias, message_id)
         if offer["offered_to"] != (inc or HUMAN):
             raise AgentdmError("message was offered to a different incarnation; fetch it first")
         m = self._find(alias, message_id)

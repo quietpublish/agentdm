@@ -1,10 +1,13 @@
 """Human CLI. The human is a participant with fixed alias `human`."""
 import json, os, sys, time
-from .store import resolve_store, find_store, HUMAN, AgentdmError, KINDS
+from . import version_text
+from .store import resolve_store, find_store, git_common_dir, HUMAN, AgentdmError, KINDS
 from . import notify
 
 USAGE = """agentdm - local DMs between agent sessions in this project
 
+  agentdm setup [--host claude|codex] [--yes]
+                                       link this command and register the server; lists changes and asks first
   agentdm watch [--once]               live sessions, mail counts, waits and claims (one snapshot when piped)
   agentdm doctor                       explain presence, unreadable mailboxes and stale claims
   agentdm who [--all]                  roster with presence / availability / claims (--all shows offline provisional rows)
@@ -33,6 +36,7 @@ USAGE = """agentdm - local DMs between agent sessions in this project
   agentdm notify cap <n>               at most n pushes per sender per hour (default 20)
   agentdm notify test                  send one synthetic push now and print the result
   agentdm notify off                   remove the setting
+  agentdm --version                    version, Git revision and location of this copy
 Project is $AGENTDM_PROJECT_DIR or the current directory (any subdir or worktree of the repo).
 """
 
@@ -74,13 +78,21 @@ def _glance():
     return 0
 
 
+def _existing_store():
+    """The project's store for commands that must not create one; says which of two things is missing."""
+    project = os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd()
+    store = find_store(project)
+    if store is None:
+        git_common_dir(project)  # outside Git, this names the real problem
+        raise AgentdmError("no agentdm store for this project yet: no agent has connected here. "
+                           "If one has, compare its whoami store and XDG_STATE_HOME.")
+    return store
+
+
 def _check(paths):
     """Exit 0 for no overlap, 1 for overlaps and 2 when no answer is available."""
     try:
-        store = find_store(os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd())
-        if store is None:
-            raise AgentdmError("no agentdm store for this project")
-        conflicts = store.claim_conflicts(paths)
+        conflicts = _existing_store().claim_conflicts(paths)
     except (AgentdmError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         reason = str(exc) if isinstance(exc, AgentdmError) else type(exc).__name__
         print(f"agentdm: check unavailable ({reason})", file=sys.stderr)
@@ -98,6 +110,8 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help"):
         print(USAGE); return 0
+    if argv == ["--version"]:
+        print(version_text()); return 0
     cmd, args = argv[0], argv[1:]
     # Validate usage before resolving a project or creating any local state.
     kind, about_claim = "note", None
@@ -117,6 +131,19 @@ def main(argv=None):
                 options[args[-2]] = args[-1]
                 args = args[:-2]
         kind, about_claim = options.get("--kind", "note"), options.get("--about-claim")
+    if cmd == "setup":
+        from .setup import parse, setup
+        options = parse(args)
+        if options is None:
+            print(USAGE, file=sys.stderr)
+            return 2
+        try:
+            return setup(os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd(), *options)
+        except KeyboardInterrupt:
+            return 130
+        except AgentdmError as exc:
+            print(f"agentdm: {exc}", file=sys.stderr)
+            return 1
     arity = {"watch": (0, 1), "doctor": (0, 0), "who": (0, 1), "check": (1, None), "send": (2, None), "inbox": (0, 0), "ack": (1, 1),
              "accept": (1, None), "decline": (1, None),
              "status": (1, 1), "claims": (0, 0), "release": (1, 1), "tail": (0, 0),
@@ -134,8 +161,7 @@ def main(argv=None):
     try:
         if cmd in ("watch", "doctor"):
             from .monitor import monitor
-            store = find_store(os.environ.get("AGENTDM_PROJECT_DIR") or os.getcwd())
-            return monitor(store, once=bool(args), diagnose=cmd == "doctor")
+            return monitor(_existing_store(), once=bool(args), diagnose=cmd == "doctor")
         if cmd == "check":
             return _check(args)
         if cmd == "glance":

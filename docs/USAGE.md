@@ -304,10 +304,11 @@ summary unavailable. Release still succeeds.
 
 ## Human CLI
 
-Use the absolute executable path established in Getting started, from your
-target project. The following list shows arguments after that executable:
+Run the `agentdm` command linked in [Getting started](GETTING_STARTED.md) from
+your target project. The following list shows its arguments:
 
 ```text
+setup [--host claude|codex] [--yes]
 who [--all]
 watch [--once]
 doctor
