@@ -8,6 +8,7 @@ import sys
 from urllib.parse import unquote, urlsplit
 
 from acceptance_support import AcceptanceCase, ROOT
+from agentdm import __version__
 
 
 class DocumentationAcceptance(AcceptanceCase):
@@ -22,7 +23,7 @@ class DocumentationAcceptance(AcceptanceCase):
 
     def test_doc02_local_markdown_links_resolve(self):
         """Given checked-in Markdown; when a local document/file link is followed; then it exists."""
-        for path in [ROOT / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "SECURITY.md", *sorted((ROOT / "docs").rglob("*.md"))]:
+        for path in [ROOT / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "SECURITY.md", ROOT / "CHANGELOG.md", *sorted((ROOT / "docs").rglob("*.md"))]:
             if not path.exists():
                 continue  # DOC-01 owns missing audience entrypoints.
             for link in re.findall(r"\]\(([^)]+)\)", path.read_text()):
@@ -92,3 +93,12 @@ class DocumentationAcceptance(AcceptanceCase):
         self.assertIn("/security/advisories/new", path.read_text())
         self.assertIn("](SECURITY.md)", (ROOT / "README.md").read_text())
         self.assertIn("](../SECURITY.md)", (ROOT / "docs" / "TRUST_MODEL.md").read_text())
+
+    def test_doc07_release_notes_cover_the_version_that_runs(self):
+        """Given a changed version; when someone looks up what is in it; then its notes come first in the
+        changelog, and the README leads there."""
+        path = ROOT / "CHANGELOG.md"
+        self.assertTrue(path.is_file(), "release notes must be present")
+        sections = re.findall(r"^## (\d+(?:\.\d+)+)\b", path.read_text(), re.M)
+        self.assertEqual(sections[:1], [__version__])
+        self.assertIn("](CHANGELOG.md)", (ROOT / "README.md").read_text())

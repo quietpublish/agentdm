@@ -101,6 +101,7 @@ or putting sensitive information in a message.
 - [Getting started](docs/GETTING_STARTED.md): installation, first exchange, removal.
 - [Usage](docs/USAGE.md): agent tools, human commands, receipts and coordination.
 - [Optional hooks](docs/HOOKS.md): staged setup, trust, checks and rollback.
+- [Changelog](CHANGELOG.md): what is in each version.
 - [Security policy](SECURITY.md): how to report a vulnerability privately.
 - [Contributing](CONTRIBUTING.md): Given/When/Then, TDD and verification.
 - [Documentation index](docs/README.md): user guides, contributor references and

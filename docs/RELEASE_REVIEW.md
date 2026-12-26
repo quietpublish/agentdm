@@ -22,7 +22,8 @@ handoff code, parts of the store, and every tracked file for private details.
   address instead of the noreply one that the [export note](EXPORT_NOTE.md) describes.
 
 Open: a second-machine install and exchange by someone else, the decision on the
-[working-day evidence](ROADMAP.md), the version, notes and tag, and the hosted matrix on the release commit.
+[working-day evidence](ROADMAP.md), the release date and tag, and the hosted matrix
+on the release commit. The version and [notes](../CHANGELOG.md) are drafted.
 
 ## 2026-09-07: first candidate
 
