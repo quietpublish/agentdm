@@ -1,7 +1,30 @@
 # Release review — 2026-09-07 CDT
 
-Status, 2026-12-26: the source is public. **0.1.0 is not released.** The sections
-below are dated records, newest first; each describes the revision it names.
+Status, 2026-12-26: the source is public. 0.1.0 has its version, date and
+[notes](../CHANGELOG.md). It is released once the hosted matrix passes on the exact
+commit and that commit is tagged. The sections below are dated records, newest
+first; each describes the revision it names.
+
+## 2026-12-26 update: second-machine install
+
+The maintainer cloned `f64e28d` from GitHub on a second Mac (macOS 27.0, Python
+3.14.6), ran setup in another project and connected Claude Code.
+
+- The agent registered and sent a message to the human. The human replied from the
+  terminal, and the agent acknowledged the reply. The human's acknowledgement
+  completed the other direction. `doctor` showed the agent online.
+- The first `ack` failed because a placeholder was run as written. It came from
+  instructions given in a chat, but Getting started had a similar one, so its
+  example now shows what a Message-ID looks like.
+
+Not covered: Codex or two agents on that Mac, Linux on a second machine, and a
+newcomer following the guide alone. The maintainer accepted this for 0.1.0 knowing
+that the [roadmap](ROADMAP.md) asks for someone else to do it.
+
+The user guides were then compared with the CLI, server, setup, hook and
+notification code. Corrected: the default claim lifetime, `overlaps`, two missing
+CLI forms and the server's environment settings were undocumented, and some pages
+still described the repository as unpublished.
 
 ## 2026-12-26 update: review before 0.1.0
 
@@ -21,9 +44,11 @@ handoff code, parts of the store, and every tracked file for private details.
   tracked files. Nine merge commits made on GitHub carry the publisher's business
   address instead of the noreply one that the [export note](EXPORT_NOTE.md) describes.
 
-Open: a second-machine install and exchange by someone else, the decision on the
-[working-day evidence](ROADMAP.md), the release date and tag, and the hosted matrix
-on the release commit. The version and [notes](../CHANGELOG.md) are drafted.
+The maintainer accepted the [working-day evidence](ROADMAP.md) for 0.1.0 on
+2026-12-26: two sessions, neither of which showed everything the gate asks for.
+
+Open at that point: a second-machine install and exchange, the release date and
+tag, and the hosted matrix on the release commit.
 
 ## 2026-09-07: first candidate
 
@@ -167,7 +192,8 @@ also remains an operator rotation action; never publish raw session logs.
 
 ## Remaining release gates
 
-- Owner-selected license and an explicit public-history/privacy decision.
+- Owner-selected license and an explicit public-history/privacy decision: settled
+  by MIT and the [clean-history export](EXPORT_NOTE.md).
 - Hosted Linux/macOS Python matrix on the publication candidate: received for
   `d0614fb` (2026-09-10 update above). Re-earn it on every later candidate; a
   local Linux container is useful independent evidence, not that receipt.
@@ -176,13 +202,17 @@ also remains an operator rotation action; never publish raw session logs.
   Received 2026-12-25 for `661cda8`, through both launchers and with an unguarded
   copy that leaked ([journal](JOURNAL.md)). Repeat it if the hooks, the markers
   or the launchers change.
-- Approved two-step hook pilot and an ordinary working day of truthful roster
-  state and claims-mediated collaboration; then a second-machine install/exchange.
+- Approved two-step hook pilot: received 2026-12-25 ([journal](JOURNAL.md)). An
+  ordinary working day of truthful roster state and claims-mediated collaboration:
+  accepted 2026-12-26, with the gap named in the [roadmap](ROADMAP.md). A
+  second-machine install/exchange: accepted 2026-12-26, done by the maintainer
+  rather than someone else.
 - Final release diff/content review after license/history choices. There is no
   claim that this bounded review exhausts races or malformed-input cases. In
-  particular, transport input has no byte-size limit; recursion handling is not
-  a memory bound. Wait budgeting is per incarnation, not a hard authorization
-  boundary across re-registration or reconnects.
+  particular, recursion handling is not a memory bound. Transport input had no
+  byte-size limit then; lines over 16 MiB are dropped now. Wait budgeting is per
+  incarnation, not a hard authorization boundary across re-registration or
+  reconnects.
 
 The intended support scope remains single-user, same-machine local messaging on
 Unix-like systems. No Windows, cross-user authentication, remote messaging,

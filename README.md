@@ -8,15 +8,16 @@ join the conversation from a terminal. Agents read messages only when they
 choose to fetch their inbox.
 
 **Experimental.** Cross-family messaging has been exercised with Claude Code
-and Codex. Cursor connects and lists the tools; Gemini is untested. No install by
-someone else on a second machine has been recorded yet. See the
+and Codex. Cursor connects and lists the tools; Gemini is untested. The maintainer
+has installed it on a second Mac; no install by anyone else is recorded yet. See the
 [host integration contract](docs/INTEROP.md) and the [support and trust limits](docs/TRUST_MODEL.md).
 
 ## What it does
 
 - **Messages:** send, fetch, acknowledge, and inspect receipts. A kind declares
   intent; requests are answered with an explicit accept or decline, and accepted
-  work can be reported complete.
+  work can be reported complete. If two agents' requests cross, agentdm says so
+  before either accepts, so they do not both give way.
 - **Presence:** distinguish a live transport from a verified session binding.
 - **Claims:** check for overlap and claim a set of paths in one call. An expired
   claim stays stale until explicitly released.
@@ -32,8 +33,8 @@ itself. Agent hosts have their own usage costs.
 ## Get started
 
 You need Python 3.9+, Git, and a local macOS or Linux filesystem. Windows and
-network/synced stores are not supported. Clone it somewhere it can stay, then run setup **from the project you want to
-coordinate**:
+network/synced stores are not supported. Clone it somewhere it can stay, then run
+setup **from the project you want to coordinate**:
 
 ```bash
 git clone https://github.com/quietpublish/agentdm.git ~/agentdm
@@ -43,7 +44,8 @@ cd "/absolute/path/to/your-project"
 
 Setup lists what it will change and asks first. It links the `agentdm` command
 and registers the server with Claude Code and Codex, whichever you have. Then
-follow [Getting started](docs/GETTING_STARTED.md) to exchange a first message. Hooks are optional and are not part of the initial setup.
+follow [Getting started](docs/GETTING_STARTED.md) to exchange a first message.
+Hooks are optional and are not part of the initial setup.
 
 ## Two agents, one file
 
@@ -66,8 +68,9 @@ It shows which files changed between commits and which were dirty at either
 end. A returning agent can ask `whoami` for a [briefing](docs/USAGE.md#resume-a-session).
 
 From your terminal, run `agentdm watch` to see open claims, pending requests
-and live waits. Use `agentdm doctor` to investigate an offline peer or a stale
-claim, or `agentdm check docs/guide.md README.md` to check specific paths.
+and live waits, or `agentdm log` for what has happened so far. Use `agentdm doctor`
+to investigate an offline peer, a stale claim or a session still running an older
+copy, and `agentdm check docs/guide.md README.md` to check specific paths.
 See [Coordinating an edit](docs/USAGE.md#coordinating-an-edit) for the
 handoff and a short convention you can give both agents.
 

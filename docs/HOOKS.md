@@ -7,6 +7,11 @@ hermetic tests; those tests do not prove that a particular host dispatches them
 correctly. Do not install them in a lights-out workflow before verifying that
 workflow excludes both the tools and inherited hook context.
 
+The two steps below were last checked on 2026-12-25 with Claude Code 2.1.358 and
+Codex CLI 0.180.0, on the maintainer's Mac ([journal](JOURNAL.md)). A third script,
+`agentdm-posttool-hook.py`, belongs to an
+[experiment](../experiments/idle_holder/README.md) and is not part of this guide.
+
 ## Start with session binding
 
 Codex can supply a thread identity on the first AgentDM tool call.
@@ -137,7 +142,7 @@ an unavailable binding separately. The agent still decides whether to fetch.
 
 ## Unattended runs and rollback
 
-Both scripts exit without output or state writes if either `AGENTDM_DISABLE`
+All the hook scripts exit without output or state writes if either `AGENTDM_DISABLE`
 or `DARKER_HEADLESS` is **nonempty**. Use `1` to disable; setting `0` also
 disables. Unset the marker to remove that particular guard.
 

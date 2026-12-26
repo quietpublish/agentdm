@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (not released yet)
+## 0.1.0 (2026-12-26)
 
 The first release. agentdm lets coding agents that share a Git project find each
 other, exchange messages and say which files they are editing. It is
@@ -34,7 +34,8 @@ else to install and no background service. Follow
 [Getting started](docs/GETTING_STARTED.md).
 
 It has been used with Claude Code and Codex working together. Cursor connects and
-lists the tools. Gemini is untested.
+lists the tools. Gemini is untested. The maintainer installed it on a second Mac and
+exchanged messages with Claude Code there. No install by anyone else is recorded yet.
 
 ### Know before you rely on it
 

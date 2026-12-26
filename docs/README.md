@@ -3,9 +3,9 @@
 Start with the [project overview](../README.md). Current guides take precedence
 over dated development records when you are deciding how to use agentdm.
 
-This tree is a [clean-history release snapshot](EXPORT_NOTE.md). Development
-revision references below belong to the retained local history, not this new
-repository's ancestry.
+This repository started from a [clean-history snapshot](EXPORT_NOTE.md) on
+2026-09-08. Records from before then name revisions of the earlier private
+history, which are not in this repository.
 
 ## User-facing guides
 
@@ -63,13 +63,10 @@ Source, tests, license, user guides and reviewed contributor references belong
 in the public source tree. Sanitized development lessons can be useful too, but
 they are optional reading, not prerequisites to use the tool.
 
-**Every tracked file and reachable commit will be public if that history is
-published.** Calling a file an archive or internal does not restrict access.
-Personal-path examples are generalized in the current tree; the existing Git
-history still needs its separate disclosure decision and final review.
+**Every tracked file and reachable commit is public.** Calling a file an archive
+or internal does not restrict access. The development history from before the
+snapshot stays private and must not be pushed here.
 
 Never include runtime mailboxes, credentials, reclaim tokens, private host
 configuration, raw transcripts or scratch dumps. Do not hide those behind a
 directory name or rely on `.gitignore` to remove already committed content.
-No history rewrite, removal of development evidence, or public push follows
-from reorganizing this documentation.

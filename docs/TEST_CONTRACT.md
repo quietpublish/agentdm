@@ -1,11 +1,11 @@
 # Executable acceptance contract
 
-Scope: first public-readiness hardening slice, not release approval. Tests exercise
+Scope: what the test suite checks, not release approval. Tests exercise
 real stdio transports, hooks, stores and process cleanup, with synthetic isolated
 projects. They never call a model or change installed host configuration.
 
 Run `python3 -m unittest discover -s tests -p 'test*.py' -v`.
-Run the new slice alone with `python3 -m unittest discover -s tests -p test_acceptance.py -v`.
+Run the first acceptance cases alone with `python3 -m unittest discover -s tests -p test_acceptance.py -v`.
 Run the cross-feature cases with `python3 -m unittest discover -s tests -p test_hardening.py -v`.
 Run the full test baseline and deliberate regressions with `python3 tests/run_mutation_checks.py`.
 
@@ -61,6 +61,7 @@ Run the full test baseline and deliberate regressions with `python3 tests/run_mu
 | IN-08 | A request to a peer and a wait on it | The wait times out | The result names the peer's presence and availability and the message's receipt, outcome and meaning; an unknown alias reads `unknown`; no diagnosis without those arguments | Real stdio |
 | IN-09 | An accepted request | The requester fetches the reply | The reply's metadata and frame name the decided message and its outcome | Real inbox text |
 | AC-16 | Pending mail; then a held claim and a pending request | The prompt hook runs | One count line; the claims sentence only in the second case; never a subject or body | Real hook subprocess |
+| AC-17 | Unread mail, then only an acknowledged request | The prompt hook runs | Each line gives way to the user's own instructions | Real hook subprocess |
 | IN-10 | A held claim | A request names it with `about_claim`; a note names it; the holder declines | `claims` lists the request with sender, receipt and outcome and reads contested only while unanswered; the note does not count; the envelope stays counts-only; an unknown claim id is refused; the human CLI names the contester | Real stdio and bin/agentdm |
 | IN-11 | An accepted handoff | The recipient completes it with a note, twice | The outcome stays accepted and gains one completion; no acknowledgement is invented; the sender's inbox holds the note and names the request; the second report changes nothing | Real stdio, status and inbox |
 | IN-12 | A note, an unanswered request, a declined one and another agent's | Each is completed | Refused; no completion | Real stdio and status |
@@ -181,6 +182,46 @@ compares the binding against Codex's own thread event.
 | Another host, malformed metadata, tool arguments or a notification | A sender supplies identity-like data | No fallback binding is established. |
 | An explicit identity or an ended host session | Codex supplies call metadata | The explicit identity remains authoritative and an ended binding stays unavailable. |
 
+## Crossed requests
+
+[Crossed request tests](../tests/test_crossed.py) (CR-01 to CR-10) use stdio peers
+and the human CLI.
+
+| Given | When | Then |
+| --- | --- | --- |
+| Two proposals sent before either side read the other's | Each accepts the other's, then each withdraws its own | Nothing is recorded until they choose. Exactly one proposal ends up accepted. |
+| A proposal the peer already accepted | Its sender tries to withdraw it | Refused. The accepted proposal stands and declining the other still works. |
+| Crossed requests that can both happen | Both sides keep both | Both are accepted. |
+| A request sent after reading theirs, mutual reviews, notes, a declined proposal or a third agent | A message is fetched | No warning. |
+| The human and an agent propose at once | The human reads and accepts | Both commands say that they crossed. |
+| A hostile subject or an unreadable peer mailbox | The crossing is reported | Peer text stays in the untrusted frame. A failed check says so. |
+
+## Setup and first run
+
+[Setup tests](../tests/test_setup.py) (SU-01 to SU-10) use stand-in host commands and
+a disposable home. [First-run tests](../tests/test_first_run.py) (FR-01 to FR-06) use
+the real launchers.
+
+| Given | When | Then |
+| --- | --- | --- |
+| Nobody to ask, or a terminal answer other than yes | Setup runs | It lists the changes and makes none. |
+| Two hosts | `setup --yes` runs twice | The first run links and registers. The second finds nothing to do. |
+| A moved checkout | Setup runs from the new location | The link and plain registrations point to it. |
+| A customized registration, or another file at the link | Setup runs | It is left alone, no secret is printed and setup reports that it is unfinished. |
+| A host that refuses a change | Setup replaces its entry | The exact command to finish by hand is shown and the other host is still set up. |
+| Links to the launchers, a folder outside Git, or an unknown Message-ID | A person runs a command | The launcher finds its package. Errors name the real problem. |
+| A person starts the server by hand | They ask for help or press Ctrl-C | Help registers nobody. The server explains itself and stops without a traceback. |
+
+## Session succession
+
+[Succession tests](../tests/test_succession.py) and
+[resume tests](../tests/test_resume_follow.py) cover breadcrumbs from the session hook.
+
+| Given | When | Then |
+| --- | --- | --- |
+| A session that ends by clear or resume | Its successor starts in the same host process, in either order | The records link, and presence and the prompt count follow the live session. |
+| Another end reason, another host process or several candidates | A session starts | No link is made and the old session stays ended. |
+
 ## Red / green / negative controls
 
 New missing behavior must fail against the unchanged implementation before repair.
@@ -238,6 +279,8 @@ for missing messages, recovery after a crash, inbox paging and the header index.
 IO-18 to IO-22 came from a cross-family review and failed before their repair.
 
 ## Gates this suite cannot replace
+
+The [release review](RELEASE_REVIEW.md) records when each was last met.
 
 - The two real darker launch paths must dispatch the installed hooks inertly
   under the headless marker, with positive controls showing the hooks are present.
