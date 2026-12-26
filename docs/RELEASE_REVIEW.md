@@ -146,6 +146,9 @@ also remains an operator rotation action; never publish raw session logs.
   local Linux container is useful independent evidence, not that receipt.
 - Real darker launch-path hook silence with a positive control proving hooks
   dispatch; tool/marker pins and direct-hook tests remain narrower evidence.
+  Received 2026-12-25 for `661cda8`, through both launchers and with an unguarded
+  copy that leaked ([journal](JOURNAL.md)). Repeat it if the hooks, the markers
+  or the launchers change.
 - Approved two-step hook pilot and an ordinary working day of truthful roster
   state and claims-mediated collaboration; then a second-machine install/exchange.
 - Final release diff/content review after license/history choices. There is no

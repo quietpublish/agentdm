@@ -2,6 +2,80 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-25 — A count that outranked the user
+
+Codex's session and prompt hooks work on CLI 0.180.0: start, end and three
+resumes were recorded correctly, the count appeared without subject or body, and
+an empty mailbox was silent. With one message waiting we asked for "ok" and no
+tool calls. Codex opened the inbox in 3 of 4 runs and twice called it required.
+
+The line said "call inbox to read them". Codex delivers hook text as a developer
+message, which ranks above the user's, so our reminder was an order. Our own
+trust model says the agent decides.
+
+We compared wordings in disposable projects with a pinned alias. The old line
+broke "do not call any tools" in 4 of 4 Codex runs and 0 of 4 Claude Code runs.
+Saying that reading "is optional" fixed that, 0 of 16 across both hosts, but on
+an ordinary edit that never mentioned mail, reads fell from 8 of 8 to 5 of 8. The
+line now suggests reading what could bear on the task unless the user's
+instructions rule it out: 0 of 16 broke the instruction and 16 of 16 edits
+still read the mail.
+
+One harness mistake is worth keeping. We sent "Review from beta" from another
+account, and Codex usually declined to act on it because the sender did not
+match. That was the right answer.
+
+These are short scripted tasks, and only a flat "no tools" instruction was
+tried. The experimental after-tool hook keeps its wording.
+
+## 2026-12-25 — Silence needed a control that could speak
+
+An unattended run must get no mailbox context. The September receipts for this
+predate the after-tool hook and the server's `instructions`, and blocked the
+session before any model turn. This time a fake model server on loopback let
+each session take a real turn with one tool call, at no cost, and kept every
+request, so the question became what text reached the model.
+
+With Claude Code 2.1.358, a normal session with one queued message had the
+prompt count, the after-tool count and the server's instructions in its
+requests. Through both real Darker launchers (the wrapper, and the SDK host with
+its bundled Claude Code 2.1.337) all four hook events fired, no request mentioned
+agentdm, no agentdm state changed and the message stayed queued.
+
+A copy of agentdm with its guards removed then went through the same launchers.
+On its first run its hooks were silent too: the harness had set
+`GIT_CONFIG_GLOBAL=/dev/null`, Darker protected that path from writes, and
+`git` failed inside every hook. Our clean result had been unable to fail. With
+that repaired, the unguarded copy leaked through both launchers and the guarded
+one stayed silent.
+
+The same harness suggested that session ends were recorded under the wrong
+process. They were not: the recording wrapper around the hooks caused it, and
+hooks called directly kept start, end and resume with the right process.
+
+Not shown: the after-tool hook speaking through the SDK host, which no longer
+loads the project's agentdm server, or Codex hooks on a current version. Nothing
+here is a working day.
+
+## 2026-12-25 — Live, both agents tried to give way
+
+The limits of the entry below are now tested. Codex CLI 0.180.0 completed a turn
+on this build: told nothing about coordination, it claimed the file, edited it
+and released it.
+
+Claude Code and Codex then settled a two-file split in seven short runs. Their
+proposals crossed in five, four of those because the prompt asked each to send
+before reading. Both agents recorded the same final split in all seven, and both
+proposals were never accepted. In four of the five each side tried to withdraw
+its own proposal for the other's. The first won under the store lock, and Codex
+was told that its own proposal stood.
+
+In four more runs, two per host, a claimed file was released while the agent
+worked elsewhere and a third session took it at once. Every agent claimed again
+before editing, and none edited the file while another session held it.
+
+These are short scripted tasks on one Mac.
+
 ## 2026-12-25 — A warning did not stop two polite agents
 
 On 2026-12-23 Claude Code and Codex sent each other different work splits a

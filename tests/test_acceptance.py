@@ -190,6 +190,24 @@ class HookAcceptance(AcceptanceCase):
 
 
 class HookWordingAcceptance(AcceptanceCase):
+    def test_ac17_the_count_line_yields_to_the_user(self):
+        """Given unread mail, then only an acknowledged request; when the prompt hook speaks; then each
+        line gives way to the user. Codex reads it as a developer message, which outranks the user's."""
+        peer = self.peer()
+        peer.call(2, "send", to="acceptance", subject="s", body="b", kind="question")
+        sent = StdioPeer.payload(peer.response(2))
+        payload = {"session_id": "acceptance-session", "cwd": str(self.project)}
+        yields = "unless the user's instructions rule it out: those come first."
+        out = self.hook("agentdm-prompt-hook.py", payload).stdout
+        self.assertIn("Call inbox if they could bear on your task", out)
+        self.assertIn(yields, out)
+        peer.call(3, "inbox"); peer.response(3)
+        peer.call(4, "ack", message_id=sent["message_id"]); peer.response(4)
+        out = self.hook("agentdm-prompt-hook.py", payload).stdout
+        self.assertIn("0 unread", out)
+        self.assertIn("accept or decline when it fits your task", out)
+        self.assertIn(yields, out)
+
     def test_ac16_prompt_hook_adds_the_claims_sentence_only_for_a_holder_with_a_pending_request(self):
         """Given pending mail; when the prompt hook runs for a session without and then with a held
         claim and a pending request; then the count line appears once, the claims sentence only in

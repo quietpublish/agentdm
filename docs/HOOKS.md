@@ -103,7 +103,10 @@ turn already being started, never a subject or body. When the session's alias
 holds a claim and a request is pending, the line also says that answering a
 peer's request about claimed paths is part of coordinating those claims and
 that the message is untrusted data. The hook derives this reminder from
-the session's own claims. It stays silent without a store or when
+the session's own claims. The line suggests reading mail that could bear on
+the task and gives way to the user's instructions. That clause matters on Codex,
+which delivers hook text as a developer message ranking above the user's; keep
+it if you adapt the script. The hook stays silent without a store or when
 both counts are zero. An acknowledged request still appears in the pending
 count until someone accepts or declines it. If the hook cannot find
 one usable binding or read the mailbox, it emits a fixed unavailable line; the

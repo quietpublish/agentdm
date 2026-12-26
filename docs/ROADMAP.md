@@ -66,7 +66,10 @@ an alias is pinned, and there is no conformance kit another author could run.
 
 ## Next: earn the release evidence
 
-- Complete the two-step hook pilot after the real unattended launch-path checks.
+- Two-step hook pilot: checked 2026-12-25 on Claude Code 2.1.358 and Codex CLI
+  0.180.0 ([journal](JOURNAL.md)). Binding, count, zero and resume behaved as
+  documented on both; the count line was reworded because Codex obeyed it over
+  the user. The unattended launch-path check passed with a control that leaked.
 - Observe one ordinary working day with truthful roster state, chosen names,
   no operator relaying messages, and one deliberately negotiated claim conflict.
   Two working sessions are recorded (2026-09-12, 2026-09-13/14); the second
