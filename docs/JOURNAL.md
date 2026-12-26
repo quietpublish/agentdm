@@ -2,6 +2,51 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-26 — Codex reported its work finished with `complete`
+
+Two trials of a handoff. The operator was again a Claude Code session acting
+for the maintainer. Neither pair was told about `complete` in its request, but
+agentdm's own server instructions mention it.
+
+The first could not test it. We had updated agentdm, then closed and reopened
+both agents. Codex came back attached to the server from the night before,
+because its shared background process keeps MCP servers running. It had no
+`complete` tool and reported by message instead. Claude Code noticed
+that the tool was missing. The Mac also slept in the middle of that run. Codex
+had not recovered two minutes after it woke, and the operator told it to
+continue. Claude Code saw the silence, left Codex's claimed files alone and
+waited.
+
+For the second, Codex started with `codex --no-daemon`. Claude Code sent it a
+documentation task 21 seconds after getting its own. The leftover server was
+still in the roster as a second Codex, and Claude Code chose the right one.
+Codex accepted, claimed the file, wrote the section, released the file and
+called `complete` three seconds later, 77 seconds after the handoff was sent.
+Claude Code read the section before it told the operator that both parts were
+done.
+
+One successful run, on a small task, does not show how often agents will do
+this. Until they do, `log --open` lists finished work as open, as it does for
+every request accepted before the tool existed.
+
+## 2026-12-26 — [decision] A running server has to say which code it started with
+
+Updating a program on disk does not update copies already running, and only the running copy knows which code it loaded. After an agentdm update, open sessions kept the old server and nothing said so.
+
+Each agentdm server now records its version and Git commit once, at startup. `agentdm doctor` compares that with its own copy and names the live sessions that are behind. Reading the commit later, when a session changes its name, would have been wrong: by then the update may have changed the checkout, and an old server would report the new commit. A test covers that case.
+
+Three choices about what counts as older:
+
+- A live server with no record is older. Only servers from before this change lack one, so the check worked on the sessions already open when we wrote it. It named all three, including the one that wrote it.
+- An update that does not touch the `agentdm` package does not count. Asking for a restart after a docs change would teach people to ignore the line.
+- Commits with no clear order are called different, not older.
+
+It does not see uncommitted edits, or sessions in other projects.
+
+Evidence: `tests/test_stale_sessions.py`, `agentdm/__init__.py`.
+
+Keeper: record what a process loaded when it starts; the disk can change under it.
+
 ## 2026-12-25 — Given overlapping work, they asked for the files
 
 The working day in the entry below had no conflict, so we arranged the chance of

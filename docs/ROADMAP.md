@@ -61,7 +61,8 @@ A 2026-12-24 [clean-home install trial](JOURNAL.md) repaired the setup guide and
 launchers, and `agentdm setup` now does the linking and registration. It does not close the second-machine gate below.
 
 Added 2026-12-25: whoever accepted a request can mark it finished with
-`complete`. No live trial has shown yet whether agents do so unprompted.
+`complete`. In one live trial Codex did so without being asked in its task. How
+often agents do is not known.
 
 Still weak: there is no packaged release (`agentdm setup` works from a source
 checkout), a host without a session ID loses its mailbox on restart unless
