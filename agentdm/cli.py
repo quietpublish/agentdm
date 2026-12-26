@@ -1,7 +1,7 @@
 """Human CLI. The human is a participant with fixed alias `human`."""
 import json, os, re, sys, time
 from . import version_text
-from .store import resolve_store, find_store, git_common_dir, validate_alias, HUMAN, AgentdmError, KINDS, Crossed
+from .store import resolve_store, find_store, git_common_dir, validate_alias, HUMAN, AgentdmError, KINDS, REQUEST_KINDS, Crossed
 from . import notify
 from .awareness import crossing_note
 
@@ -28,9 +28,10 @@ USAGE = """agentdm - local DMs between agent sessions in this project
   agentdm check <path> [path ...]      check project-relative paths for held or stale claims (read only)
   agentdm release <claim-id>           human release (the only path besides the holder)
   agentdm tail                         poll human's inbox every second
-  agentdm log [--since <duration>] [--with <alias>]
+  agentdm log [--since <duration>] [--with <alias>] [--open]
                                        read-only message and claim timeline (e.g. 30m, 2h, 1d)
-                                       --with matches the sender, recipient or claim holder
+                                       --with matches the current alias of the sender, recipient or claim holder
+                                       --open shows only requests unanswered, or accepted and not reported finished
   agentdm glance                       per-alias unread counts, one line, nothing when nothing; for status lines
   agentdm store                        resolved store path for this project
   agentdm notify                       show the human notification setting (off by default)
@@ -49,11 +50,16 @@ CROSSED_FLAGS = ("--keep-both", "--withdraw-mine")
 
 
 def _log_filters(args):
-    """Return an inclusive cutoff in epoch seconds and an exact alias, or None for bad usage."""
-    since = peer = None
-    if len(args) % 2:
-        return None
-    for flag, value in zip(args[::2], args[1::2]):
+    """Return an inclusive cutoff in epoch seconds, an exact alias and whether to show only open requests,
+    or None for bad usage."""
+    since, peer, only_open = None, None, False
+    args = list(args)
+    while args:
+        flag = args.pop(0)
+        if flag == "--open" and not only_open:
+            only_open = True
+            continue
+        value = args.pop(0) if args else ""
         if flag == "--since" and since is None:
             if not re.fullmatch(r"[1-9][0-9]*[smhd]", value):
                 return None
@@ -70,7 +76,13 @@ def _log_filters(args):
             peer = value
         else:
             return None
-    return since, peer
+    return since, peer, only_open
+
+
+def _is_open(row):
+    """A request with no outcome, or an accepted one its accepter has not reported finished."""
+    return (row["type"] == "message" and row["kind"] in REQUEST_KINDS
+            and (row["outcome"] is None or (row["outcome"] == "accepted" and not row["completed_at"])))
 
 
 def _notify_form_ok(args):
@@ -181,7 +193,7 @@ def main(argv=None):
     arity = {"watch": (0, 1), "doctor": (0, 0), "who": (0, 1), "check": (1, None), "send": (2, None), "inbox": (0, 0), "ack": (1, 1),
              "accept": (1, None), "decline": (1, None), "complete": (1, None),
              "status": (1, 1), "claims": (0, 1), "release": (1, 1), "tail": (0, 0),
-             "name": (2, 2), "forget": (1, 1), "gc": (0, 0), "store": (0, 0), "notify": (0, 3), "log": (0, 4), "glance": (0, 0)}
+             "name": (2, 2), "forget": (1, 1), "gc": (0, 0), "store": (0, 0), "notify": (0, 3), "log": (0, 5), "glance": (0, 0)}
     minimum, maximum = arity.get(cmd, (0, 0))
     if cmd == "log":
         filters = _log_filters(args)
@@ -256,21 +268,23 @@ def main(argv=None):
                         print(f"{time.strftime('%H:%M:%S')}  {m['from']}  [{m['kind']}] {m['subject']}: {m['body'].strip()}", flush=True)
                 time.sleep(1)
         elif cmd == "log":
-            since, peer = filters
+            since, peer, only_open = filters
             for r in store.timeline():
                 if since is not None and r["at"].timestamp() < since:
+                    continue
+                if only_open and not _is_open(r):
                     continue
                 at = r["at"].astimezone().strftime("%Y-%m-%d %H:%M:%S")
                 if r["type"] == "message":
                     sender = r["from"].rpartition("/")[2].rpartition("@")[0] or r["from"]
-                    if peer is not None and peer not in (sender, r["to"]):
+                    if peer is not None and peer not in (r["sender_alias"] or sender, r["to"]):
                         continue
                     outcome = f" outcome={r['outcome']}" if r["outcome"] else ""
                     outcome += f" completed {r['completed_at'][11:19]}Z" if r["completed_at"] else ""
                     reply = " (reply)" if r["in_reply_to"] else ""
                     print(f"{at}  msg   {r['id']}  {sender} -> {r['to']}  [{r['kind']}] {r['state']}{outcome}{reply}  {r['subject']}")
                 else:
-                    if peer is not None and peer != r["alias"]:
+                    if peer is not None and peer != r["holder_alias"]:
                         continue
                     rel = f" released {r['released_at'][11:19]}Z by {'human' if r['released_by'] == HUMAN else r['alias']}" if r["released_at"] else ""
                     print(f"{at}  claim {r['id']}  {r['alias']}  {r['state']}{rel}  {' '.join(r['paths'])}")

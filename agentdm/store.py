@@ -390,7 +390,11 @@ class Store:
             os.remove(self._p("aliases", f"{alias}.json"))
             removed.append(alias)
             if inc and inc not in active and not self.presence_alive(inc):
-                for path in (self._presence_path(inc), self._p("bindings", f"{inc}.json")):
+                paths = [self._presence_path(inc)]
+                # A retired incarnation's binding can still prove a reconnect in the log.
+                if not self.incarnation(inc).get("superseded_by"):
+                    paths.append(self._p("bindings", f"{inc}.json"))
+                for path in paths:
                     try:
                         os.remove(path)
                     except FileNotFoundError:
@@ -1046,7 +1050,39 @@ class Store:
         if offer:
             offer.pop("crossed", None)                  # for the recipient: it quotes the recipient's own mail
             return {"state": "offered", **offer, **extra}
-        return {"state": "queued"}
+        return {"state": "queued", **extra}             # the sender can withdraw a request before it is fetched
+
+    def _timeline_alias(self, inc, aliases):
+        """Follow the same sender or holder across name changes, for this log snapshot only."""
+        if inc in aliases:
+            return aliases[inc]
+        seen = set()
+        alias = None
+        try:
+            rec = self.incarnation(inc)
+            while inc not in seen:
+                validate_alias(rec["alias"], allow_human=False)
+                alias = rec["alias"]
+                seen.add(inc)
+                successor = rec.get("superseded_by")
+                if not successor:
+                    break
+                rec = self.incarnation(successor)
+                # register() can reclaim an offline alias for a stranger. The other link,
+                # retire(), is an explicit move by the same transport, even without a binding.
+                if rec["reclaimed_from"] == inc:
+                    session = (self.binding(inc) or {}).get("session_id")
+                    if not session or (self.binding(successor) or {}).get("session_id") != session:
+                        break
+                if successor in aliases:
+                    alias = aliases[successor] or alias
+                    break
+                inc = successor
+        except (AgentdmError, OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass  # Keep the last known alias, or let the caller use the original header.
+        for owner in seen:
+            aliases[owner] = alias
+        return alias
 
     @serialized
     def timeline(self):
@@ -1054,18 +1090,22 @@ class Store:
         state, as one date-ordered list. Read-only: offers, acks and outcomes are not touched, and
         bodies are not included. A view for the human, not a tool for agents."""
         rows = []
+        aliases = {HUMAN: HUMAN}
         for alias in self._mailbox_names():
             for m in self.messages(alias):
+                sender = self._timeline_alias(m["sender_inc"], aliases)
                 st = self.receipt(m["message_id"])
                 outcome = st.get("outcome") or {}
                 when = email.utils.parsedate_to_datetime(m["date"]).astimezone(datetime.timezone.utc)
                 rows.append({"at": when, "type": "message", "id": m["message_id"], "from": m["from"],
-                             "to": alias, "kind": m["kind"], "subject": m["subject"], "state": st["state"],
+                             "sender_alias": sender, "to": alias, "kind": m["kind"],
+                             "subject": m["subject"], "state": st["state"],
                              "outcome": outcome.get("outcome"), "completed_at": (outcome.get("completed") or {}).get("at"),
                              "in_reply_to": m["in_reply_to"]})
         for c in self.claims():
             when = datetime.datetime.strptime(c["since"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
             rows.append({"at": when, "type": "claim", "id": c["id"], "alias": c["alias"], "paths": c["paths"],
+                         "holder_alias": self._timeline_alias(c["holder"], aliases) or c["alias"],
                          "branch": c["branch"], "state": c["state"],
                          "released_at": (c["released"] or {}).get("at"), "released_by": (c["released"] or {}).get("by")})
         rows.sort(key=lambda r: (r["at"], r["type"], r["id"]))
