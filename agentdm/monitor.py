@@ -2,6 +2,7 @@
 import json
 import sys
 import time
+from . import compare_source, running_source, source_text
 from .store import AgentdmError, ALIAS_RE, REQUEST_KINDS, _mid_key
 
 
@@ -21,6 +22,20 @@ def _diagnosis(store, row):
     return "online (live lock and session binding)"
 
 
+def _update_advice(store, row, mine):
+    """A running server keeps the code it started with, so an update leaves open sessions behind."""
+    if not row["incarnation_id"] or row["presence"] == "offline":
+        return None
+    source = store.incarnation(row["incarnation_id"]).get("source")
+    verdict = compare_source(source, mine)
+    if verdict == "older":
+        which = source_text(source) if source else "it started before versions were recorded"
+        return f'Runs an older agentdm: {which}. Restart it. See "Updating agentdm" in docs/USAGE.md.'
+    if verdict:
+        return f"Runs a different agentdm: {source_text(source)}. Cannot tell which is older."
+    return None
+
+
 def _mail(store, alias):
     """Collect only receipt metadata in one mailbox pass. Never print peer text."""
     unread, requests = 0, []
@@ -37,12 +52,14 @@ def _mail(store, alias):
 
 
 def snapshot(store, *, diagnose=False):
+    mine = running_source() if diagnose else None
     with store.locked():
         rows = store.roster()
         claims = [c for c in store.claims() if c["state"] != "released"]
         lines, requests = [], []
         if diagnose:
             lines.append(f"AgentDM  project {store.project_key}  |  store readable")
+            lines.append(f"This copy is agentdm {source_text(mine)}.")
             lines.append("Compare agentdm store with the peer's whoami store. Verify both hosts use the same state root.")
         else:
             sessions = len(rows) - 1
@@ -63,6 +80,9 @@ def snapshot(store, *, diagnose=False):
                 lines.append(f"  {alias}  {reason}  unread={unread} pending={pending}")
                 if unread == "?":
                     lines.append("    Mailbox unavailable. Check local files and permissions.")
+                advice = _update_advice(store, row, mine)
+                if advice:
+                    lines.append(f"    {advice}")
             else:
                 lines.append(f"{alias:<22}  {row['presence']:<14}  {row['availability']:<12}  "
                              f"{unread:>6}  {pending:>7}")

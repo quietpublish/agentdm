@@ -360,7 +360,7 @@ name <alias> <new-alias>
 forget <offline-alias>
 gc
 tail
-log [--since <duration>] [--with <alias>]
+log [--since <duration>] [--with <alias>] [--open]
 glance
 store
 notify [ntfy <topic-url> [token] | telegram <bot-token> <chat-id> | subject on|off | cap <n> | test | off]
@@ -410,24 +410,52 @@ human CLI provides this project-wide view.
 agentdm log --since 2h
 agentdm log --with reviewer
 agentdm log --since 1d --with reviewer
+agentdm log --open
 ```
 
 - `--since` takes a positive whole number followed by `s` (seconds), `m`
   (minutes), `h` (hours) or `d` (24-hour days). It includes rows from the
   cutoff onward, using the message send time or claim creation time. A later
   completion or release leaves the original row at its original time.
-- `--with` matches the exact alias shown as sender, recipient or claim holder.
+- `--with` matches the sender, recipient mailbox or claim holder by exact alias.
   Use `--with human` for messages to or from the terminal participant.
-  After a rename, check both aliases. Earlier messages keep the sender's
-  old name, while the recipient mailbox and claims move to the new name.
+  After `agentdm name draft reviewer`, use `--with reviewer` for earlier
+  messages and claims, even after `gc`. Sent messages still display `draft`.
+  Searching for `draft` finds only activity that still belongs to that name,
+  including a new session that reuses it.
 
-Use both flags in either order to show only rows that match both filters.
+  Sent mail and claims also follow an agent choosing a new name with
+  `register` or reconnecting with the same session ID. A different session
+  taking over an alias does not inherit that history when it changes names.
+  Received mail follows the mailbox. If sender history is missing or damaged,
+  the filter uses the last known alias or the name on the message.
+- `--open` shows only requests that still need something: those with no
+  recorded answer, and accepted ones not yet reported finished with `complete`.
+  Declined and withdrawn requests, notes and claims are left out. Reading or
+  acknowledging a request does not close it, and neither does a reply sent as
+  an ordinary message.
+
+Combine the flags in any order to show only rows that match every filter.
 
 The human can name sessions, release claims and forget offline aliases.
 A rename keeps the same incarnation, mailbox, claims and outstanding offers.
 Choose a fresh name. The command refuses a destination with an existing
 mailbox, including mail left behind by `forget`. `gc` removes retired aliases
 and offline provisional roster entries. It preserves mail and claims. Inspect the roster before cleanup.
+
+## Updating agentdm
+
+Run `git pull --ff-only` in the agentdm checkout shown on the second line of
+`agentdm --version`. Open sessions keep running the old server, so restart
+each session from your project directory.
+
+- **Claude Code** loads the updated server when you quit and reopen it.
+- **Codex CLI** can reuse MCP servers from its shared background server
+  when you reopen it. Run `codex --no-daemon` to bypass the shared server
+  and start a fresh copy of agentdm for this session.
+
+Run `agentdm doctor` in your project to check for live sessions still running
+an older copy of agentdm.
 
 ## Optional notifications to the human
 
