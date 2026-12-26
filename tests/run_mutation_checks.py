@@ -127,6 +127,8 @@ MUTATIONS = [
      "test_hardening.Hardening.test_host_siblings"),
     ("ignore-resume-link", "agentdm/store.py", "if not src.startswith(self._LINKS):", 'if not src.startswith("cleared-by:"):',
      "test_resume_follow.ResumeFollow.test_sc1_resume_link_moves_binding_presence_and_prompt_lookup_to_b"),
+    ("hook-line-commands", "hooks/agentdm-prompt-hook.py", ", unless the user's instructions rule it out: those come first.", ".",
+     "HookWordingAcceptance.test_ac17_the_count_line_yields_to_the_user"),
     ("lose-pending-hook", "hooks/agentdm-prompt-hook.py", 'elif r["unread"] or r.get("pending_requests"):', 'elif r["unread"]:',
      "test_hardening.Hardening.test_pending_hook"),
     ("mail-metadata-as-mailbox", "agentdm/store.py", "if e.is_dir(follow_symlinks=False)", "",

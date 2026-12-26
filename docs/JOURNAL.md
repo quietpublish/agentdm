@@ -2,6 +2,32 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-25 — A count that outranked the user
+
+Codex's session and prompt hooks work on CLI 0.180.0: start, end and three
+resumes were recorded correctly, the count appeared without subject or body, and
+an empty mailbox was silent. With one message waiting we asked for "ok" and no
+tool calls. Codex opened the inbox in 3 of 4 runs and twice called it required.
+
+The line said "call inbox to read them". Codex delivers hook text as a developer
+message, which ranks above the user's, so our reminder was an order. Our own
+trust model says the agent decides.
+
+We compared wordings in disposable projects with a pinned alias. The old line
+broke "do not call any tools" in 4 of 4 Codex runs and 0 of 4 Claude Code runs.
+Saying that reading "is optional" fixed that, 0 of 16 across both hosts, but on
+an ordinary edit that never mentioned mail, reads fell from 8 of 8 to 5 of 8. The
+line now suggests reading what could bear on the task unless the user's
+instructions rule it out: 0 of 16 broke the instruction and 16 of 16 edits
+still read the mail.
+
+One harness mistake is worth keeping. We sent "Review from beta" from another
+account, and Codex usually declined to act on it because the sender did not
+match. That was the right answer.
+
+These are short scripted tasks, and only a flat "no tools" instruction was
+tried. The experimental after-tool hook keeps its wording.
+
 ## 2026-12-25 — Silence needed a control that could speak
 
 An unattended run must get no mailbox context. The September receipts for this
