@@ -3,7 +3,7 @@
 Writes to stdout ONLY in response to a request. Never pushes. Logs go to stderr.
 """
 import json, math, os, re, select, sys, time
-from . import __version__, version_text
+from . import __version__, running_source, version_text
 from .host import client_family, host_family
 from .store import (resolve_store, AgentdmError, AliasHeld, ClaimConflict, Crossed, CROSSED_CHOICES, Superseded,
                     KINDS, REQUEST_KINDS, validate_alias, _mid_key, _validate_claim_id)
@@ -207,6 +207,7 @@ class Server:
         except AgentdmError as exc:                    # not a git repo: stay up, answer every tool with the reason
             self.store, self.error = None, f"agentdm is inactive here: {exc}"
             return
+        self.source = running_source()                  # once: an update can change the checkout before a re-registration
         self.ppid = os.getppid()
         self.family = detect_family(env, self.ppid)
         self.session_id, self.session_source = detect_session(env)
@@ -257,7 +258,7 @@ class Server:
     def _register(self, alias, token, availability, provisional=False):
         options = dict(family=self.family, pid=os.getpid(), ppid=self.ppid, session_id=self.session_id,
                        session_source=self.session_source, availability=availability,
-                       worktree=os.getcwd(), provisional=provisional)
+                       worktree=os.getcwd(), provisional=provisional, source=self.source)
         try:
             reg = self.store.register(alias, reclaim_token=token, **options)
         except AliasHeld as exc:

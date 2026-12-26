@@ -146,6 +146,8 @@ servers against one project and inspect the receipts after each handoff.
 
 [Git handoff tests](../tests/test_handoff.py) use real commits, changed
 working trees, a linked checkout and stdio peers.
+[Stale session tests](../tests/test_stale_sessions.py) update a disposable checkout
+under a running server.
 [Coordination tests](../tests/test_coordination.py) cover cycle detection,
 the read-only CLI and explicit resume briefings.
 
@@ -158,6 +160,7 @@ the read-only CLI and explicit resume briefings.
 | Three live sessions | A new wait closes a cycle | That wait returns the ordered chain and all claims stay held. Explicit releases allow the other waits to finish. |
 | An active wait | The caller cancels, dies or the target is released | No remaining dependency appears for that wait. |
 | A queued request, control characters in paths or damaged mail | A human runs watch or doctor | The views escape paths, omit peer text, preserve receipts and distinguish unknown counts from zero. A missing store stays absent. |
+| A running server and an updated agentdm checkout | A human runs doctor from the updated copy | Live sessions that started from older code are named, including those that recorded no version. Offline and newer sessions and updates outside the code are not. An unrelated revision is called different, not older. |
 | A session reconnects with a prior checkpoint | It requests a briefing | Pending work, prior acceptances and new releases are visible without tokens or ownership transfer. Reusing only the alias cannot inherit the acceptance history. |
 
 ## Codex thread binding

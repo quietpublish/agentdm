@@ -429,6 +429,20 @@ Choose a fresh name. The command refuses a destination with an existing
 mailbox, including mail left behind by `forget`. `gc` removes retired aliases
 and offline provisional roster entries. It preserves mail and claims. Inspect the roster before cleanup.
 
+## Updating agentdm
+
+Run `git pull --ff-only` in the agentdm checkout shown on the second line of
+`agentdm --version`. Open sessions keep running the old server, so restart
+each session from your project directory.
+
+- **Claude Code** loads the updated server when you quit and reopen it.
+- **Codex CLI** can reuse MCP servers from its shared background server
+  when you reopen it. Run `codex --no-daemon` to bypass the shared server
+  and start a fresh copy of agentdm for this session.
+
+Run `agentdm doctor` in your project to check for live sessions still running
+an older copy of agentdm.
+
 ## Optional notifications to the human
 
 Off by default. The human, and only the human, can turn on a push to an

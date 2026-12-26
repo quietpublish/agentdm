@@ -280,7 +280,7 @@ class Store:
     @serialized
     def register(self, alias, *, family, pid, ppid, ppid_start=None, session_id=None,
                  session_source=None, availability="accepting", reclaim_token=None,
-                 worktree=None, model=None, provisional=False):
+                 worktree=None, model=None, provisional=False, source=None):
         validate_alias(alias, allow_human=False)
         if availability not in AVAILABILITY:
             raise AgentdmError("availability must be accepting|busy|unattended")
@@ -304,7 +304,7 @@ class Store:
         rec = {"incarnation_id": inc, "alias": alias, "family": family, "pid": pid, "ppid": ppid,
                "ppid_start": ppid_start, "worktree": worktree, "model": model,
                "availability": availability, "registered_at": _now(), "token_hash": _sha(token),
-               "superseded_by": None, "reclaimed_from": reclaimed_from, "provisional": bool(provisional)}
+               "superseded_by": None, "reclaimed_from": reclaimed_from, "provisional": bool(provisional), "source": source}
         _write_json(self._p("incarnations", f"{inc}.json"), rec)
         if reclaimed_from:
             old = self.incarnation(reclaimed_from)
