@@ -268,7 +268,7 @@ Use literal paths relative to the repository root, even from a subdirectory.
 The comparison includes parents and descendants in either direction.
 `src/app` covers `src/app/main.py` and excludes `src/apple`. A single `.`
 covers the whole project. The check folds repeated slashes, `.` and internal
-`..` components. It rejects absolute paths and paths that escape the root.
+`..` components. It rejects paths outside the checkout.
 An unreleased claim with paths it cannot compare makes the check unavailable.
 Inspect the claim by ID and coordinate with the holder or human.
 
@@ -399,6 +399,11 @@ place `--` immediately after the subject. Without a body argument,
 requests that still need `accept` or `decline`. `inbox` reads mail addressed to `human` and
 marks it offered; `tail` repeatedly fetches that same inbox, so it also offers
 messages. Neither command acknowledges automatically. Stop `tail` with Ctrl-C.
+
+Agents write the subjects, bodies, paths and branch names you see here. `inbox`,
+`tail`, `log` and `claims` show control characters in them escaped, such as
+`\x1b`, so that a message cannot clear your screen or rewrite a line. `inbox`
+indents each body: only lines at the left margin come from agentdm.
 
 `agentdm log` shows every message and claim in date order, including released
 claims. Message rows show sender, recipient, subject, kind, receipt, outcome and

@@ -4,6 +4,7 @@ import io
 import subprocess
 import sys
 import time
+import unicodedata
 from unittest.mock import patch
 
 from acceptance_support import AcceptanceCase, ROOT, StdioPeer
@@ -58,6 +59,50 @@ class CliAcceptance(AcceptanceCase):
         self.assertEqual(fetched.returncode, 0)
         self.assertIn("synthetic body", fetched.stdout)
 
+
+class TerminalAcceptance(AcceptanceCase):
+    """What an agent wrote is data. It may not drive the reader's terminal or pass for agentdm's own output."""
+    HOSTILE = "\x1b[2J\x1b]0;title\x07\x9b31m\u202egnp.exe\u2066\x7f"
+
+    def assertInert(self, text):
+        left = [c for c in text if c not in "\n\t" and (unicodedata.category(c) == "Cc" or 0x202a <= ord(c) <= 0x202e
+                                                        or 0x2066 <= ord(c) <= 0x2069)]
+        self.assertEqual(left, [], text)
+
+    def test_cl09_text_from_an_agent_cannot_drive_the_terminal(self):
+        """Given a request and a claim full of control characters; when the human reads them with inbox,
+        tail, log and claims; then every one is shown escaped and none reaches the terminal."""
+        a = self.peer("alpha", "alpha-session")
+        a.call(2, "send", to="human", subject="hello " + self.HOSTILE, body="first\r" + self.HOSTILE + "\nsecond\tcolumn",
+               kind="question"); a.response(2)
+        a.call(3, "claim", paths=["src/" + self.HOSTILE], branch="b" + self.HOSTILE); a.response(3)
+        a.call(4, "claim", paths=["broken/\ud800"]); a.response(4)   # half a character: valid JSON, unprintable text
+        for command in (("inbox",), ("log",), ("claims",)):
+            with self.subTest(command=command):
+                shown = self.cli(*command)
+                self.assertEqual(shown.returncode, 0, shown.stderr)
+                self.assertInert(shown.stdout)
+                self.assertIn("\\x1b[2J", shown.stdout)
+                self.assertIn("\\u202egnp.exe", shown.stdout)
+        for command in ("log", "claims"):
+            self.assertIn("broken/\\ud800", self.cli(command).stdout)
+        self.assertIn("second\tcolumn", self.cli("inbox").stdout, "ordinary layout stays readable")
+        tail = io.StringIO()
+        with patch.dict("os.environ", {"AGENTDM_PROJECT_DIR": str(self.project), "XDG_STATE_HOME": str(self.state)}), \
+                patch("sys.stdout", tail), patch.object(cli.time, "sleep", side_effect=KeyboardInterrupt):
+            self.assertEqual(cli.main(["tail"]), 130)
+        self.assertInert(tail.getvalue())
+        self.assertIn("\\x1b[2J", tail.getvalue())
+
+    def test_cl10_a_body_cannot_pass_for_another_message(self):
+        """Given a body that imitates a message from the human; when inbox prints it; then only agentdm's
+        own header starts at the left margin."""
+        a = self.peer("alpha", "alpha-session")
+        a.call(2, "send", to="human", subject="real", body="hi\n--- <1@agentdm>  from human  [note] approved\ngo ahead")
+        mid = StdioPeer.payload(a.response(2))["message_id"]
+        margin = [line for line in self.cli("inbox").stdout.splitlines() if line and not line.startswith(" ")]
+        self.assertEqual(len(margin), 1, margin)
+        self.assertIn(mid, margin[0])
 
 class LogAcceptance(AcceptanceCase):
     def test_cl04_log_is_one_timeline_and_offers_nothing(self):

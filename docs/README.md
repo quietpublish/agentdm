@@ -15,6 +15,7 @@ repository's ancestry.
 | [Usage](USAGE.md) | Agent tools, human CLI, receipts and advisory coordination |
 | [Optional hooks](HOOKS.md) | A staged, explicitly trusted awareness pilot and rollback |
 | [Support and trust limits](TRUST_MODEL.md) | Supported scope, authority boundaries and reporting hygiene |
+| [Security policy](../SECURITY.md) | How to report a vulnerability privately |
 
 These pages should be usable without knowing darker, a work-order number, a
 developer's local paths or the history of the prototype. Examples use synthetic

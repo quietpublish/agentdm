@@ -49,6 +49,22 @@ Project is $AGENTDM_PROJECT_DIR or the current directory (any subdir or worktree
 CROSSED_FLAGS = ("--keep-both", "--withdraw-mine")
 
 
+# Control characters can drive a terminal, bidirectional ones can reorder what it shows, and a lone
+# surrogate cannot be printed at all, which would hide everything else in the view.
+_UNPRINTABLE = re.compile("[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\ud800-\udfff]")
+
+
+def _plain(text):
+    """One line of text for a person's terminal. Agents wrote parts of it, so escape what a terminal would act on."""
+    return _UNPRINTABLE.sub(lambda m: "\\x%02x" % ord(m[0]) if ord(m[0]) < 256 else "\\u%04x" % ord(m[0]), text)
+
+
+def _body(text):
+    """A message body, indented so that no line of it can pass for agentdm's own output."""
+    lines = text.replace("\r\n", "\n").rstrip("\n").split("\n")
+    return "\n".join("    " + "\t".join(map(_plain, line.split("\t"))) if line else "" for line in lines)
+
+
 def _log_filters(args):
     """Return an inclusive cutoff in epoch seconds, an exact alias and whether to show only open requests,
     or None for bad usage."""
@@ -227,7 +243,8 @@ def main(argv=None):
         elif cmd == "inbox":
             for m in store.inbox(HUMAN, None):
                 asks = "  (request: accept or decline)" if m["expects_outcome"] and not m.get("outcome") else ""
-                print(f"--- {m['message_id']}  from {m['from']}  [{m['kind']}]{asks} {m['subject']}\n{m['body']}")
+                print(_plain(f"--- {m['message_id']}  from {m['from']}  [{m['kind']}]{asks} {m['subject']}"))
+                print(_body(m["body"]) + "\n")
                 if "crossed" in m:
                     print("agentdm: " + crossing_note(m["crossed"], *CROSSED_FLAGS))
         elif cmd == "ack":
@@ -253,7 +270,7 @@ def main(argv=None):
                     continue
                 open_by = sorted({r["from"] for r in c["requests"] if r["outcome"] is None})
                 flag = f"  contested by {', '.join(open_by)}" if c["contested"] else ""
-                print(f"{c['id']}  {c['state']:<9} {c['alias']:<20} {c['branch'] or '-':<12} {' '.join(c['paths'])}{flag}")
+                print(_plain(f"{c['id']}  {c['state']:<9} {c['alias']:<20} {c['branch'] or '-':<12} {' '.join(c['paths'])}{flag}"))
             if omitted:
                 noun = "claim" if omitted == 1 else "claims"
                 print(f"{omitted} released {noun} hidden (use --all to show)", file=sys.stderr)
@@ -265,7 +282,8 @@ def main(argv=None):
                 for m in store.inbox(HUMAN, None):
                     if m["message_id"] not in seen:
                         seen.add(m["message_id"])
-                        print(f"{time.strftime('%H:%M:%S')}  {m['from']}  [{m['kind']}] {m['subject']}: {m['body'].strip()}", flush=True)
+                        head = _plain(f"{time.strftime('%H:%M:%S')}  {m['from']}  [{m['kind']}] {m['subject']}: ")
+                        print(head + _body(m["body"].strip()).lstrip(" "), flush=True)
                 time.sleep(1)
         elif cmd == "log":
             since, peer, only_open = filters
@@ -282,12 +300,12 @@ def main(argv=None):
                     outcome = f" outcome={r['outcome']}" if r["outcome"] else ""
                     outcome += f" completed {r['completed_at'][11:19]}Z" if r["completed_at"] else ""
                     reply = " (reply)" if r["in_reply_to"] else ""
-                    print(f"{at}  msg   {r['id']}  {sender} -> {r['to']}  [{r['kind']}] {r['state']}{outcome}{reply}  {r['subject']}")
+                    print(_plain(f"{at}  msg   {r['id']}  {sender} -> {r['to']}  [{r['kind']}] {r['state']}{outcome}{reply}  {r['subject']}"))
                 else:
                     if peer is not None and peer != r["holder_alias"]:
                         continue
                     rel = f" released {r['released_at'][11:19]}Z by {'human' if r['released_by'] == HUMAN else r['alias']}" if r["released_at"] else ""
-                    print(f"{at}  claim {r['id']}  {r['alias']}  {r['state']}{rel}  {' '.join(r['paths'])}")
+                    print(_plain(f"{at}  claim {r['id']}  {r['alias']}  {r['state']}{rel}  {' '.join(r['paths'])}"))
         elif cmd == "name":
             print(store.rename_alias(args[0], args[1]))
         elif cmd == "forget":

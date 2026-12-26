@@ -131,7 +131,9 @@ cd "/path/printed/by/agentdm" && git pull --ff-only
 ```
 
 Then restart each agent session. A running session keeps the code it started
-with, even after the files change.
+with, even after the files change. Closing and reopening is enough for Claude
+Code but not always for Codex: see [Updating agentdm](USAGE.md#updating-agentdm).
+`agentdm doctor` names the sessions still running an older copy.
 
 If you move or rename the checkout, the link and both host registrations still
 point to the old path. Claude Code reports `Failed to connect`. Codex goes on

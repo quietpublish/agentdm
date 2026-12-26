@@ -299,6 +299,10 @@ MUTATIONS = [
      "test_intents.CompletionAcceptance.test_in13_a_promise_outlives_a_reconnect_but_not_its_session"),
     ("damaged-sender-fails-recorded-answer", "agentdm/store.py", "        except Exception:\n            pass", "        except (AgentdmError, OSError, ValueError):\n            pass",
      "test_intents.CompletionAcceptance.test_in15_an_unreadable_sender_cannot_undo_a_recorded_answer"),
+    ("terminal-runs-peer-text", "agentdm/cli.py", 'return _UNPRINTABLE.sub(', 'return re.compile("(?!)").sub(',
+     "test_cli_contract.TerminalAcceptance.test_cl09_text_from_an_agent_cannot_drive_the_terminal"),
+    ("body-passes-for-a-header", "agentdm/cli.py", '"    " + "\\t".join(', '"" + "\\t".join(',
+     "test_cli_contract.TerminalAcceptance.test_cl10_a_body_cannot_pass_for_another_message"),
     ("reconnect-breaks-promise", "agentdm/store.py", "(self.lineage(inc) if inc else {HUMAN})", "{inc or HUMAN}",
      "test_intents.CompletionAcceptance.test_in13_a_promise_outlives_a_reconnect_but_not_its_session"),
 ]

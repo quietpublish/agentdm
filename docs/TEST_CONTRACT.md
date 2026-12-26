@@ -42,11 +42,14 @@ Run the full test baseline and deliberate regressions with `python3 tests/run_mu
 | CL-06 | Held, stale and released claims | Human runs `claims` with and without `--all` | Both views show held and stale claims. Only `--all` includes released claims. | Real bin/agentdm and stdio peers |
 | CL-07 | Messages and claims across renames, reconnects, cleanup and alias reuse | Human filters `log` by time, alias or both | Exact alias matches follow the mailbox, sender and holder across renames within a session. Damaged sender history falls back to the message header. Order, displayed sender and receipts are preserved. | Real bin/agentdm, stdio and store |
 | CL-08 | Requests in every state, one withdrawn unfetched, notes and a claim | Human runs `log --open`, alone or with the other filters | Only unanswered requests and accepted ones not reported finished remain, in order. A withdrawn request reads withdrawn even if never fetched. Receipts are unchanged. | Real bin/agentdm and store |
+| CL-09 | A request and a claim full of control and bidirectional characters | Human runs `inbox`, `tail`, `log` and `claims` | Each is shown escaped; none reaches the terminal | Real bin/agentdm and stdio peer; `tail` runs in process |
+| CL-10 | A body that imitates a message from the human | Human runs `inbox` | Only agentdm's own header starts at the left margin | Real bin/agentdm and stdio peer |
 | DOC-01 | A new reader | README routes them by audience | User, contributor and license entrypoints exist | Local documentation |
 | DOC-02 | A local Markdown link | Its file target is followed | Target exists | All repository Markdown docs; not an external-link or anchor checker |
 | DOC-03 | Published hook JSON | Examples are parsed and commands run with either disable marker | Correct event wiring; no output/state; enabled session positive control writes | Real scripts; not real-host dispatch |
 | DOC-04 | A source distribution | License is read | Selected MIT notice and disclaimer are present | LICENSE file |
 | DOC-05 | Current documentation | Path examples are inspected | No personal absolute home or private session scratch paths | Names-only pattern check; not a history/secret audit |
+| DOC-06 | Someone who found a vulnerability | They look for where to report it | The policy names a private channel and is linked from the README and trust guide | Local documentation; not whether GitHub's form is enabled |
 | IN-01 | An offered handoff | Recipient declines | Outcome receipt is separate from ack; the sender's inbox holds the reply; a second decision is refused | Real stdio, status and inbox |
 | IN-02 | A note and an unfetched handoff | Accept or decline is attempted | Refused; no outcome; no reply queued | Real stdio, status and zero-wait |
 | IN-03 | A review-request and a note | Fetched | Only the request expects an outcome; the frame says ack is not acceptance | Real inbox text |

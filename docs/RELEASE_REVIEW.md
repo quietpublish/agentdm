@@ -1,8 +1,34 @@
 # Release review — 2026-09-07 CDT
 
-Status: local hardening candidate, **not approved for publication**. Installed
-main remains `025863e`. The release branch is `test/public-readiness-contracts`.
-No hook activation, remote creation or paid model use accompanies these tests.
+Status, 2026-12-26: the source is public. **0.1.0 is not released.** The sections
+below are dated records, newest first; each describes the revision it names.
+
+## 2026-12-26 update: review before 0.1.0
+
+Reviewed at `f1123b7`: the user guides, the CLI, setup, notification and Git
+handoff code, parts of the store, and every tracked file for private details.
+
+- **Fixed, found by this review:** `inbox`, `tail`, `log` and `claims` printed
+  agents' text as it came. A message could clear the screen, overwrite lines or
+  imitate a message from the human, and one malformed claim path made `log` and
+  `claims` fail outright. CL-09 and CL-10 failed on `f1123b7` first.
+- **Added:** a [security policy](../SECURITY.md). Reports had no private route.
+- **Corrected:** guides that still called finished checks open, said a restart is
+  always enough to update, or refused absolute paths that are accepted.
+- **Install:** a fresh clone from GitHub set itself up in an empty home folder on
+  macOS with Python 3.9 and stand-in host commands. It is not a second machine.
+- **Disclosure:** no credential, personal path or private client name matched in
+  tracked files. Nine merge commits made on GitHub carry the publisher's business
+  address instead of the noreply one that the [export note](EXPORT_NOTE.md) describes.
+
+Open: a second-machine install and exchange by someone else, the decision on the
+[working-day evidence](ROADMAP.md), the version, notes and tag, and the hosted matrix on the release commit.
+
+## 2026-09-07: first candidate
+
+Status then: local hardening candidate, not approved for publication. Installed
+main was `025863e`. The release branch was `test/public-readiness-contracts`.
+No hook activation, remote creation or paid model use accompanied these tests.
 
 ## 2026-09-10 update: intents, outcome receipt, pager; first hosted matrix receipt
 
