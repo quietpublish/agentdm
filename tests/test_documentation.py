@@ -22,7 +22,7 @@ class DocumentationAcceptance(AcceptanceCase):
 
     def test_doc02_local_markdown_links_resolve(self):
         """Given checked-in Markdown; when a local document/file link is followed; then it exists."""
-        for path in [ROOT / "README.md", ROOT / "CONTRIBUTING.md", *sorted((ROOT / "docs").rglob("*.md"))]:
+        for path in [ROOT / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "SECURITY.md", *sorted((ROOT / "docs").rglob("*.md"))]:
             if not path.exists():
                 continue  # DOC-01 owns missing audience entrypoints.
             for link in re.findall(r"\]\(([^)]+)\)", path.read_text()):
@@ -83,3 +83,12 @@ class DocumentationAcceptance(AcceptanceCase):
         for path in [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]:
             self.assertFalse(bool(personal.search(path.read_text())),
                              "personal path in " + str(path.relative_to(ROOT)))
+
+    def test_doc06_security_policy_names_a_private_channel(self):
+        """Given someone who found a vulnerability; when they look for where to report it; then the policy
+        names a private channel, is reachable from the README, and the trust guide points to it."""
+        path = ROOT / "SECURITY.md"
+        self.assertTrue(path.is_file(), "security policy must be present")
+        self.assertIn("/security/advisories/new", path.read_text())
+        self.assertIn("](SECURITY.md)", (ROOT / "README.md").read_text())
+        self.assertIn("](../SECURITY.md)", (ROOT / "docs" / "TRUST_MODEL.md").read_text())

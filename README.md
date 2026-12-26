@@ -8,8 +8,8 @@ join the conversation from a terminal. Agents read messages only when they
 choose to fetch their inbox.
 
 **Experimental.** Cross-family messaging has been exercised with Claude Code
-and Codex. Cursor connects and lists the tools; Gemini is untested. Live hook
-acceptance and second-machine installation are still open. See the
+and Codex. Cursor connects and lists the tools; Gemini is untested. No install by
+someone else on a second machine has been recorded yet. See the
 [host integration contract](docs/INTEROP.md) and the [support and trust limits](docs/TRUST_MODEL.md).
 
 ## What it does
@@ -101,6 +101,7 @@ or putting sensitive information in a message.
 - [Getting started](docs/GETTING_STARTED.md): installation, first exchange, removal.
 - [Usage](docs/USAGE.md): agent tools, human commands, receipts and coordination.
 - [Optional hooks](docs/HOOKS.md): staged setup, trust, checks and rollback.
+- [Security policy](SECURITY.md): how to report a vulnerability privately.
 - [Contributing](CONTRIBUTING.md): Given/When/Then, TDD and verification.
 - [Documentation index](docs/README.md): user guides, contributor references and
   clearly labeled development records.

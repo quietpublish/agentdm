@@ -8,9 +8,9 @@ that all concurrency and malformed-input cases have been exhausted.
 ## Intended use
 
 One OS user, one machine, local filesystems, trusted source checkout. macOS and
-Linux have local test receipts. Claude Code and Codex have exchanged messages;
-the hook pilot, ordinary-working-day trial and second-machine install remain
-open. Gemini, Cursor, Windows, network/synced filesystems and multi-user or
+Linux have local and hosted test receipts. Claude Code and Codex have worked
+together through it, with and without hooks, on the maintainer's machine; a
+second-machine install remains open. Gemini, Cursor, Windows, network/synced filesystems and multi-user or
 cross-machine messaging are not verified/supported use cases.
 
 There is no daemon or network service in agentdm. Each connected host runs its
@@ -110,8 +110,9 @@ that matters. An agent cannot enable, change or send a push through the server.
   create one. The 55-second cap may exceed a particular host's configured timeout.
 - Stdio drops lines longer than 16 MiB and resumes at the next newline.
   Decoding and mailbox reads can still use more memory than the input size.
-- No proof from local process tests that installed hooks are dispatched safely
-  by both real unattended launch paths.
+- The unattended guards below were checked through two real launchers of one
+  project on 2026-12-25 ([journal](JOURNAL.md)). That says nothing about yours:
+  check your own launcher, and again when it or the hooks change.
 
 For unattended work, deny/exclude the MCP server or its tools **and** suppress
 inherited hooks. When `DARKER_HEADLESS` or `AGENTDM_DISABLE` is nonempty at
@@ -128,8 +129,8 @@ verify the actual launchers; a green interactive test is not that receipt.
 Use synthetic messages in reproductions. Include the exact commit, host and
 interpreter versions, expected/observed receipts, and sanitized steps. Do not
 attach full `whoami` output (it contains a reclaim token), environment dumps,
-state stores or raw agent transcripts. Arrange a private channel with the owner
-before sharing sensitive findings; a public issue is not a private channel.
+state stores or raw agent transcripts. Report a vulnerability through the
+[security policy](../SECURITY.md), not a public issue.
 
 See the [release review](RELEASE_REVIEW.md) for dated evidence and outstanding
 gates. Historical research is not a current support contract.

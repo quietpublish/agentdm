@@ -49,6 +49,7 @@ Run the full test baseline and deliberate regressions with `python3 tests/run_mu
 | DOC-03 | Published hook JSON | Examples are parsed and commands run with either disable marker | Correct event wiring; no output/state; enabled session positive control writes | Real scripts; not real-host dispatch |
 | DOC-04 | A source distribution | License is read | Selected MIT notice and disclaimer are present | LICENSE file |
 | DOC-05 | Current documentation | Path examples are inspected | No personal absolute home or private session scratch paths | Names-only pattern check; not a history/secret audit |
+| DOC-06 | Someone who found a vulnerability | They look for where to report it | The policy names a private channel and is linked from the README and trust guide | Local documentation; not whether GitHub's form is enabled |
 | IN-01 | An offered handoff | Recipient declines | Outcome receipt is separate from ack; the sender's inbox holds the reply; a second decision is refused | Real stdio, status and inbox |
 | IN-02 | A note and an unfetched handoff | Accept or decline is attempted | Refused; no outcome; no reply queued | Real stdio, status and zero-wait |
 | IN-03 | A review-request and a note | Fetched | Only the request expects an outcome; the frame says ack is not acceptance | Real inbox text |

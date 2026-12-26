@@ -1,6 +1,6 @@
 # Roadmap
 
-Maintainer reference, updated 2026-09-10. This records intent and acceptance
+Maintainer reference, updated 2026-12-26. This records intent and acceptance
 gates, not delivery dates or a support promise. See the [user guides](README.md)
 for current behavior and the [release review](RELEASE_REVIEW.md) for receipts.
 
@@ -8,8 +8,7 @@ for current behavior and the [release review](RELEASE_REVIEW.md) for receipts.
 
 Cross-family send/fetch/ack coordination has been demonstrated with Claude Code
 and Codex. Local macOS and Linux tests cover process, store, protocol and hook
-boundaries. MIT has been selected and the reader-facing documentation is being
-prepared. None of that substitutes for a live acceptance day or publication.
+boundaries. The source is public under MIT. No version has been released yet.
 
 Standing constraints: local, same-user, pull-only; one canonical project store;
 separate presence, availability and claims; Python standard library; no daemon.
@@ -78,9 +77,13 @@ an alias is pinned, and there is no conformance kit another author could run.
   no operator relaying messages, and one deliberately negotiated claim conflict.
   Two working sessions are recorded (2026-09-12, 2026-09-13/14); the second
   produced a negotiated conflict with both hosts online and no operator action.
-  A full day of unscripted work remains to be observed.
+  A 30-hour unscripted day was read from its records on 2026-12-25, with no
+  conflict in it. A short arranged session the same day had a conflict the two
+  agents settled themselves ([journal](JOURNAL.md)). No single day showed both;
+  whether the two together are enough is the maintainer's decision.
 - Run the declared hosted platform/interpreter matrix on the release candidate.
-- Settle the public-history/privacy decision and review the final source archive.
+- Review the final source once more on the release commit. The history question
+  was settled by the [clean-history export](EXPORT_NOTE.md).
 - Have someone on a second machine follow the README and exchange a message
   without relying on the original developer's paths or knowledge.
 

@@ -268,7 +268,7 @@ Use literal paths relative to the repository root, even from a subdirectory.
 The comparison includes parents and descendants in either direction.
 `src/app` covers `src/app/main.py` and excludes `src/apple`. A single `.`
 covers the whole project. The check folds repeated slashes, `.` and internal
-`..` components. It rejects absolute paths and paths that escape the root.
+`..` components. It rejects paths outside the checkout.
 An unreleased claim with paths it cannot compare makes the check unavailable.
 Inspect the claim by ID and coordinate with the holder or human.
 

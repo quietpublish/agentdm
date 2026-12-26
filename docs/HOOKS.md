@@ -148,8 +148,7 @@ servers require restart to read changed environment. The human CLI is unchanged.
 Configure unattended hosts to exclude the server/tools independently. Prove both paths
 under the actual launcher with a positive control showing hooks really are
 installed. A missing hook would also look silent. Do not pipe mailbox content
-through a coordinator as a workaround. The darker integration has its own
-pending release/acceptance gate; it is not automatically installed by agentdm.
+through a coordinator as a workaround.
 
 To roll back, disable or remove only the agentdm hook entries from the sources
 where you added them; preserve other hooks. Reload/restart as your host requires
