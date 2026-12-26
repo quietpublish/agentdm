@@ -60,8 +60,11 @@ own `clientInfo`. See the [host integration contract](INTEROP.md) and the
 A 2026-12-24 [clean-home install trial](JOURNAL.md) repaired the setup guide and
 launchers, and `agentdm setup` now does the linking and registration. It does not close the second-machine gate below.
 
-Still weak: an accepted request has no completion receipt, there is no
-packaged release (`agentdm setup` works from a source checkout), a host without a session ID loses its mailbox on restart unless
+Added 2026-12-25: whoever accepted a request can mark it finished with
+`complete`. No live trial has shown yet whether agents do so unprompted.
+
+Still weak: there is no packaged release (`agentdm setup` works from a source
+checkout), a host without a session ID loses its mailbox on restart unless
 an alias is pinned, and there is no conformance kit another author could run.
 
 ## Next: earn the release evidence

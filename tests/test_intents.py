@@ -1,4 +1,4 @@
-"""Typed intents and the outcome receipt. IDs map to docs/TEST_CONTRACT.md (IN-*).
+"""Typed intents, the outcome receipt and its completion. IDs map to docs/TEST_CONTRACT.md (IN-*).
 
 Acknowledging a request is not accepting it; accepting is not completion; one outcome per message.
 """
@@ -253,3 +253,113 @@ class ContestedClaimAcceptance(AcceptanceCase):
         sent = self.cli("send", "beta", "synthetic", "synthetic", "--kind", "claim", "--about-claim", claim)
         self.assertEqual(sent.returncode, 0, sent.stderr)
         self.assertIn("contested by human", self.cli("claims").stdout)
+
+
+class CompletionAcceptance(AcceptanceCase):
+    def setUp(self):
+        super().setUp()
+        self.alpha, self.beta = self.peer("alpha", "alpha-session"), self.peer("beta", "beta-session")
+        self.rid = 1
+
+    def text(self, peer, name, **arguments):
+        self.rid += 1
+        peer.call(self.rid, name, **arguments)
+        return peer.response(self.rid)["result"]["content"][0]["text"]
+
+    def do(self, peer, name, **arguments):
+        text = self.text(peer, name, **arguments)
+        self.assertTrue(text.startswith("{"), text)     # a refusal is prose; fail on it, not on decoding it
+        return json.loads(text)
+
+    def request(self, kind="handoff", answer="accept"):
+        mid = self.do(self.alpha, "send", to="beta", subject="synthetic", body="synthetic", kind=kind)["message_id"]
+        self.text(self.beta, "inbox")
+        if answer:
+            self.do(self.beta, answer, message_id=mid)
+        return mid
+
+    def outcome(self, mid):
+        return self.do(self.alpha, "status", message_id=mid).get("outcome")
+
+    def test_in11_completing_an_accepted_request_is_recorded_once_and_tells_the_sender(self):
+        """Given beta accepted alpha's handoff; when beta completes it with a note; then status keeps the
+        acceptance and adds the completion, alpha is sent the note, and a second completion changes nothing."""
+        mid = self.request()
+        self.assertNotIn("completed", self.outcome(mid), "accepting is not completing")
+        self.text(self.alpha, "inbox")
+        done = self.do(self.beta, "complete", message_id=mid, note="merged in parser.py")
+        status = self.do(self.alpha, "status", message_id=mid)
+        self.assertEqual(status["state"], "offered", "completing must not invent an acknowledgement")
+        self.assertEqual(status["outcome"]["outcome"], "accepted")
+        self.assertEqual(status["outcome"]["completed"]["note"], "merged in parser.py")
+        self.assertTrue(done["reply_message_id"])
+        self.assertEqual(status["outcome"]["completed"]["reply_message_id"], done["reply_message_id"])
+        seen = self.text(self.alpha, "inbox")
+        self.assertIn("completion is recorded in the accepted outcome of " + mid, seen)
+        self.assertIn("merged in parser.py", seen)
+        self.assertIn("already completed", self.text(self.beta, "complete", message_id=mid, note="again"))
+        self.assertEqual(self.outcome(mid), status["outcome"])
+
+    def test_in12_only_an_accepted_request_can_be_completed(self):
+        """Given a note, an unanswered request, a declined one and another agent's; when beta completes each;
+        then all are refused and no completion exists."""
+        for kind, answer in (("note", None), ("handoff", None), ("handoff", "decline")):
+            with self.subTest(kind=kind, answer=answer):
+                mid = self.request(kind, answer)
+                self.assertIn("only a request you accepted", self.text(self.beta, "complete", message_id=mid))
+                self.assertNotIn("completed", self.outcome(mid) or {})
+        mid = self.request()
+        self.assertIn("no message with that ID", self.text(self.alpha, "complete", message_id=mid))
+        self.assertNotIn("completed", self.outcome(mid))
+
+    def test_in13_a_promise_outlives_a_reconnect_but_not_its_session(self):
+        """Given beta accepted and its transport was replaced; when another session holds the alias, it
+        cannot complete the request; when the same session reconnects, it can, and its briefing says so."""
+        mine, other = self.request(), self.request()
+        self.beta.close()
+        self.beta = self.peer("beta", "beta-session")
+        rows = {r["message_id"]: r["completed_at"] for r in self.do(self.beta, "whoami", brief=True)["accepted"]}
+        self.assertEqual(rows, {mine: None, other: None})
+        self.do(self.beta, "complete", message_id=mine)
+        rows = {r["message_id"]: r["completed_at"] for r in self.do(self.beta, "whoami", brief=True)["accepted"]}
+        self.assertEqual((rows[mine], rows[other]), (self.outcome(mine)["completed"]["at"], None))
+        self.beta.close()
+        self.beta = self.peer("beta", "different-session")
+        self.assertIn("different session accepted", self.text(self.beta, "complete", message_id=other))
+        self.assertNotIn("completed", self.outcome(other))
+
+    def test_in14_the_human_completes_and_reads_completions_in_the_log(self):
+        """Given the human accepted a question; when they complete it from the CLI; then the agent is told,
+        and log marks that request completed and an accepted one not."""
+        mid = self.do(self.alpha, "send", to="human", subject="synthetic", body="synthetic", kind="question")["message_id"]
+        self.cli("inbox")
+        self.assertEqual(self.cli("complete", mid).returncode, 1, "not accepted yet")
+        self.assertEqual(self.cli("accept", mid).returncode, 0)
+        done = self.cli("complete", mid, "PRIVATE_NOTE", "sent")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("completed; reply ", done.stdout)
+        self.assertEqual(json.loads(self.cli("status", mid).stdout)["outcome"]["completed"]["note"], "PRIVATE_NOTE sent")
+        self.assertIn("PRIVATE_NOTE sent", self.text(self.alpha, "inbox"))
+        promised = self.request()
+        log = self.cli("log").stdout
+        self.assertRegex(log.split(mid, 1)[1].splitlines()[0], r"outcome=accepted completed \d\d:\d\d:\d\dZ")
+        self.assertNotIn("completed", log.split(promised, 1)[1].splitlines()[0])
+        self.assertNotIn("PRIVATE_NOTE", log)
+        self.assertEqual(self.cli("complete").returncode, 2)
+
+    def test_in15_an_unreadable_sender_cannot_undo_a_recorded_answer(self):
+        """Given the sender's record is damaged; when beta completes one request and accepts another; then
+        both calls succeed, both receipts stand, and neither claims a reply."""
+        requests = [(self.request(), self.request(answer=None)) for _ in range(2)]
+        store = next((self.state / "agentdm").glob("*/incarnations")).parent
+        record = next(p for p in store.glob("incarnations/*.json") if json.loads(p.read_text())["alias"] == "alpha")
+        for (promised, asked), path, damage in zip(requests, (record, store / "aliases" / "alpha.json"), ("{", '["bad"]')):
+            intact = path.read_text()
+            path.write_text(damage)
+            for name, mid in (("complete", promised), ("accept", asked)):
+                with self.subTest(tool=name, damaged=path.parent.name):
+                    self.assertIsNone(self.do(self.beta, name, message_id=mid)["reply_message_id"])
+            path.write_text(intact)
+            for mid, completed in ((promised, True), (asked, False)):
+                outcome = self.outcome(mid)
+                self.assertEqual((outcome["outcome"], "completed" in outcome), ("accepted", completed))

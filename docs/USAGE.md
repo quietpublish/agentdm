@@ -12,6 +12,7 @@
 | `acknowledged` | The recipient explicitly called `ack` | The requested work was completed, or the request was accepted |
 | outcome `withdrawn` | The sender withdrew its own request to accept one that crossed with it | That the recipient read it |
 | outcome `accepted` / `declined` | The recipient explicitly called `accept` or `decline` on a request kind | Accepted work was done; declined work will not be picked up by someone else |
+| `completed` inside an accepted outcome | Whoever accepted the request called `complete` | The work is correct or finished: it is their word, so check it |
 
 An inbox fetch returns queued and offered-but-unacknowledged mail. If a response
 is lost, fetching again replays the message. An unread count or `wait` never
@@ -41,6 +42,19 @@ new incarnation. A null `reply_message_id` means there is no confirmed reply ID.
 The decision still stands, including if delivery failed or was interrupted.
 The optional `note` and `reason` fields accept text. Sending JSON `null` has
 the same effect as omitting the field.
+
+### Report that accepted work is finished
+
+Whoever accepted a request can call `complete` with its Message-ID and a short
+note on the result. The outcome stays `accepted` and gains a `completed` entry
+with the time, the note and the reply ID, which `status` shows. The sender gets
+the note in a reply, under the same rules as a decision. The first report stands.
+
+Like a claim, the promise belongs to the connection that made it. The same
+session can still complete after it reconnects under the same alias and
+session ID. A different session that takes over the alias cannot. Sessions
+that share one connection count as one participant here. Completing does not acknowledge the request or release a claim. Without
+a `completed` entry, nobody has reported the work finished. It may still be done.
 
 ### When two proposals cross
 
@@ -80,7 +94,8 @@ the per-response counts, so no peer can nag through it.
 | `ack(message_id)` | Acknowledge a message after reading; not acceptance |
 | `accept(message_id, note, crossed)` | Answer an offered request: outcome receipt plus a reply to the sender. `crossed` chooses when [two proposals cross](#when-two-proposals-cross) |
 | `decline(message_id, reason)` | Refuse an offered request: outcome receipt plus a reply to the sender |
-| `status(message_id)` | Inspect a message receipt and, for a request, its outcome |
+| `complete(message_id, note)` | [Report accepted work as finished](#report-that-accepted-work-is-finished): completion on the outcome receipt plus a reply to the sender |
+| `status(message_id)` | Inspect a message receipt and, for a request, its outcome and completion |
 | `wait(timeout_s, from_alias, message_id, claim_id)` | Wait for pending mail, optionally from an exact alias, or supply only `claim_id` and an optional timeout to [wait for release](#wait-for-release) |
 | `claim(paths, branch, ttl_s, if_clear, track_changes)` | Set `if_clear=true` to check for overlap before recording ownership. Optionally [capture a Git handoff](#capture-a-git-handoff) |
 | `claims(all)` | Read held and stale claims (`all=true` adds released ones), the requests about each, and whether each is contested |
@@ -151,8 +166,8 @@ session IDs and message text.
 
 - `pending` covers unanswered requests in this alias's mailbox, including
   acknowledged ones. Use `inbox` to fetch unread messages.
-- `accepted` lists up to ten recent acceptance receipts. Check the work
-  independently. AgentDM has no completion receipt.
+- `accepted` lists up to ten recent acceptance receipts. `completed_at` is null
+  until the work was reported finished. Check the work independently.
 - `claims` lists unreleased claims for this incarnation and its recognized
   predecessors. Only `mine=true` belongs to the current incarnation.
 - `releases` lists up to ten recent releases across the project. Probe an
@@ -336,15 +351,16 @@ inbox
 ack <message-id>
 accept <message-id> [note]
 decline <message-id> [reason]
+complete <message-id> [note]
 status <message-id>
-claims
+claims [--all]
 check <path> [path ...]
 release <claim-id>
 name <alias> <new-alias>
 forget <offline-alias>
 gc
 tail
-log
+log [--since <duration>] [--with <alias>]
 glance
 store
 notify [ntfy <topic-url> [token] | telegram <bot-token> <chat-id> | subject on|off | cap <n> | test | off]
@@ -360,6 +376,11 @@ the output also selects a single snapshot without terminal control codes.
 unreadable mailboxes and stale claims. It can show an ended or ambiguous
 binding. It cannot prove whether a host dispatched its hooks. Both commands
 require an existing store, omit message text and leave receipts untouched.
+
+`agentdm claims` shows held and stale claims, including who contests them.
+Stale claims still count as conflicts until the holder or a human releases them.
+If any released claims are hidden, the command prints their count to stderr.
+Use `agentdm claims --all` to include them.
 
 `agentdm check docs/guide.md README.md` shows only matching paths, with
 claim IDs, holders and states. It never creates a store, offers mail or
@@ -378,11 +399,29 @@ place `--` immediately after the subject. Without a body argument,
 requests that still need `accept` or `decline`. `inbox` reads mail addressed to `human` and
 marks it offered; `tail` repeatedly fetches that same inbox, so it also offers
 messages. Neither command acknowledges automatically. Stop `tail` with Ctrl-C.
-`log` prints one dated timeline of every message in every mailbox (sender,
-recipient, kind, receipt state, outcome, never the body) and every claim with
-its state. It reads only: nothing is offered, acknowledged or decided by
-looking. It is the human's view of the whole conversation; agents have no
-such tool.
+
+`agentdm log` shows every message and claim in date order, including released
+claims. Message rows show sender, recipient, subject, kind, receipt, outcome and
+the time a request was completed.
+The log omits bodies and leaves receipts and decisions untouched. Only the
+human CLI provides this project-wide view.
+
+```bash
+agentdm log --since 2h
+agentdm log --with reviewer
+agentdm log --since 1d --with reviewer
+```
+
+- `--since` takes a positive whole number followed by `s` (seconds), `m`
+  (minutes), `h` (hours) or `d` (24-hour days). It includes rows from the
+  cutoff onward, using the message send time or claim creation time. A later
+  completion or release leaves the original row at its original time.
+- `--with` matches the exact alias shown as sender, recipient or claim holder.
+  Use `--with human` for messages to or from the terminal participant.
+  After a rename, check both aliases. Earlier messages keep the sender's
+  old name, while the recipient mailbox and claims move to the new name.
+
+Use both flags in either order to show only rows that match both filters.
 
 The human can name sessions, release claims and forget offline aliases.
 A rename keeps the same incarnation, mailbox, claims and outstanding offers.
@@ -410,9 +449,9 @@ HTTP or HTTPS endpoint. Redirects are refused. Use HTTPS for remote topics.
 The setting lives in `notify.json` beside the project stores under the state
 directory, mode 0600, and applies to every project on this machine. A push is
 sent when an agent sends a request kind to anyone, sends anything to `human`,
-or when a request is accepted or declined. It carries the project directory
+or when a request is accepted, declined or completed. It carries the project directory
 name, sender, recipient, kind and outcome only. The body, a decline reason and
-an accept note never leave the machine. The subject is included only after
+an accept or completion note never leave the machine. The subject is included only after
 `agentdm notify subject on`.
 
 A push for a request kind carries the short message id and the recipient's
