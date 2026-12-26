@@ -4,6 +4,10 @@ Adopted from the Codex session's rollout recommendation (2026-09-08). The trial 
 roster is truthful and whether claims mediate a shared checkout during ordinary work. It is
 observation, not a demonstration: evidence is preserved as found, never cleaned to look green.
 
+Status, 2026-12-26: the maintainer accepted the evidence gathered under this
+protocol for 0.1.0. The [roadmap](ROADMAP.md) names what it did not show. The text
+below is kept as adopted; its rollback commands and freeze belong to that trial.
+
 Maintainer protocol. For current reader-facing setup and rollback, use
 [Optional hooks](HOOKS.md). Do not treat the prerequisites below as completed
 because the scripts or their unit tests exist.

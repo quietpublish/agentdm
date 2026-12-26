@@ -9,9 +9,11 @@ that all concurrency and malformed-input cases have been exhausted.
 
 One OS user, one machine, local filesystems, trusted source checkout. macOS and
 Linux have local and hosted test receipts. Claude Code and Codex have worked
-together through it, with and without hooks, on the maintainer's machine; a
-second-machine install remains open. Gemini, Cursor, Windows, network/synced filesystems and multi-user or
-cross-machine messaging are not verified/supported use cases.
+together through it, with and without hooks, on the maintainer's machine. On a
+second Mac, the maintainer has checked an install and an exchange with Claude Code
+only. No install by anyone else is recorded. Gemini, Cursor, Windows,
+network/synced filesystems and multi-user or cross-machine messaging are not
+verified/supported use cases.
 
 There is no daemon or network service in agentdm. Each connected host runs its
 own stdio process. The only outbound network traffic is the optional human
@@ -118,7 +120,7 @@ For unattended work, deny/exclude the MCP server or its tools **and** suppress
 inherited hooks. When `DARKER_HEADLESS` or `AGENTDM_DISABLE` is nonempty at
 server startup, the transport stays responsive but lists no tools, refuses
 tool calls, and never resolves a store, registers or acquires a presence lock.
-The same markers silence both hooks. `0` also disables; unset or empty enables.
+The same markers silence the hooks. `0` also disables; unset or empty enables.
 This is an inherited-environment guard, not protection against a host that
 removes or overrides it. It does not retroactively disable a running server or
 the human CLI. Keep the host-side deny/exclusion policy independently, and

@@ -8,7 +8,8 @@ for current behavior and the [release review](RELEASE_REVIEW.md) for receipts.
 
 Cross-family send/fetch/ack coordination has been demonstrated with Claude Code
 and Codex. Local macOS and Linux tests cover process, store, protocol and hook
-boundaries. The source is public under MIT. No version has been released yet.
+boundaries. The source is public under MIT. The first version is
+[0.1.0](../CHANGELOG.md); a version is released once it has a tag.
 
 Standing constraints: local, same-user, pull-only; one canonical project store;
 separate presence, availability and claims; Python standard library; no daemon.
@@ -57,7 +58,7 @@ own `clientInfo`. See the [host integration contract](INTEROP.md) and the
 [unbriefed-overlap trial](../experiments/unbriefed_overlap/README.md).
 
 A 2026-12-24 [clean-home install trial](JOURNAL.md) repaired the setup guide and
-launchers, and `agentdm setup` now does the linking and registration. It does not close the second-machine gate below.
+launchers, and `agentdm setup` now does the linking and registration.
 
 Added 2026-12-25: whoever accepted a request can mark it finished with
 `complete`. In one live trial Codex did so without being asked in its task. How
@@ -87,6 +88,10 @@ an alias is pinned, and there is no conformance kit another author could run.
   was settled by the [clean-history export](EXPORT_NOTE.md).
 - Have someone on a second machine follow the README and exchange a message
   without relying on the original developer's paths or knowledge.
+  **Accepted by the maintainer on 2026-12-26 for 0.1.0**, on a narrower test: the
+  maintainer installed it on a second Mac and exchanged messages with Claude Code
+  ([release review](RELEASE_REVIEW.md)). Whether a newcomer can follow the guide
+  alone is still unobserved, and so is Codex on a second machine.
 
 The [acceptance protocol](ACCEPTANCE_TRIAL.md) owns what to record. Preserve failed
 observations; do not clean them up to make a milestone look complete.
@@ -96,8 +101,8 @@ observations; do not clean them up to make a milestone look complete.
 - Verify Gemini and Cursor independently before claiming support.
 - Exercise addressed handoffs during ordinary cross-family work, with claims
   consulted and explicitly released by interactive contributors.
-- Consider a pinned-interpreter installer or packaging only after the
-  second-machine setup establishes what is actually needed.
+- Consider a pinned-interpreter installer or packaging only after an install by
+  someone else establishes what is actually needed.
 - The human pager earned its place on the 2026-09-14 evidence: pushes correct,
   carrying ids, and the human needed neither. Keep it; revisit if a full day
   shows it becoming a nudge to an agent by another route.

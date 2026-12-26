@@ -108,11 +108,13 @@ agentdm who
 agentdm inbox
 ```
 
-You should see the message and its Message-ID. Acknowledge the exact ID, keeping
-the angle brackets inside quotes so the shell does not treat them as redirection:
+You should see the message. Its Message-ID is the part in angle brackets at the
+start, such as `<3f0c…@agentdm>`. Copy yours, brackets included, in place of the
+text between the quotes. The quotes stop the shell from reading the brackets as
+redirection:
 
 ```bash
-message_id='paste-the-complete-returned-Message-ID-here'
+message_id='<PASTE-YOUR-MESSAGE-ID@agentdm>'
 agentdm ack "$message_id"
 agentdm send reviewer-a "Hello back" "The human received your note."
 ```

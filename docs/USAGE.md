@@ -109,7 +109,10 @@ Check the alias actually returned: an occupied name is not silently taken over.
 Same-alias registration confirms the current identity; changing the alias may
 create a new incarnation. Keep reclaim tokens out of logs and chat excerpts.
 Supply a nonempty list of nonblank path strings for a claim. An optional
-branch must be a string and the lifetime in seconds must be finite and positive.
+branch must be a string. The lifetime, `ttl_s`, is in seconds and must be finite and
+positive. It defaults to one hour, after which the claim reads `stale`, still
+counts as a conflict and is not released. A claim also turns stale when its
+holder's connection ends.
 Older claims with a nonfinite expiry appear as stale until released. The
 CLI marks invalid path and branch fields so you can still inspect the record.
 
@@ -275,7 +278,7 @@ Inspect the claim by ID and coordinate with the holder or human.
 Matching is case-sensitive across all branches and linked worktrees.
 Wildcards are literal and symlinks are not resolved. Omitting `if_clear`
 preserves the original advisory behavior, including the ability to record
-overlapping claims. Older servers can ignore unknown arguments. Confirm
+overlapping claims. The reply then lists them under `overlaps`. Older servers can ignore unknown arguments. Confirm
 `if_clear` appears in the tool schema before relying on it.
 
 ### Wait for release
@@ -349,7 +352,7 @@ doctor
 send <alias> <subject> [body] [--kind <kind>] [--about-claim <claim-id>]
 inbox
 ack <message-id>
-accept <message-id> [note]
+accept [--withdraw-mine|--keep-both] <message-id> [note]
 decline <message-id> [reason]
 complete <message-id> [note]
 status <message-id>
@@ -364,6 +367,7 @@ log [--since <duration>] [--with <alias>] [--open]
 glance
 store
 notify [ntfy <topic-url> [token] | telegram <bot-token> <chat-id> | subject on|off | cap <n> | test | off]
+--version
 ```
 
 `agentdm watch` refreshes every two seconds in a terminal. It shows the
@@ -373,7 +377,8 @@ Press Ctrl-C to exit. Use `agentdm watch --once` for a snapshot. Piping
 the output also selects a single snapshot without terminal control codes.
 
 `agentdm doctor` explains the store, presence and binding evidence,
-unreadable mailboxes and stale claims. It can show an ended or ambiguous
+unreadable mailboxes and stale claims. It names live sessions still
+[running an older agentdm](#updating-agentdm). It can show an ended or ambiguous
 binding. It cannot prove whether a host dispatched its hooks. Both commands
 require an existing store, omit message text and leave receipts untouched.
 
@@ -462,6 +467,22 @@ each session from your project directory.
 Run `agentdm doctor` in your project to check for live sessions still running
 an older copy of agentdm.
 
+## Settings for the server
+
+None are needed. Set them in the environment that your host gives the server, then
+restart the session.
+
+| Variable | Effect |
+| --- | --- |
+| `AGENTDM_PROJECT_DIR` | The project to use instead of the working directory. The human CLI reads it too |
+| `AGENTDM_ALIAS` | Start under this alias instead of a generated one. If a live session holds it, yours gets a variant |
+| `AGENTDM_RECLAIM_TOKEN` | Take back `AGENTDM_ALIAS` from a session that still holds it. Private, like the token `register` returns |
+| `AGENTDM_SESSION_ID` | Session identity for a host that does not supply one |
+| `AGENTDM_FAMILY` | Name shown for the host |
+| `AGENTDM_WAIT_BUDGET_S` | Total seconds one incarnation may spend in `wait`; 600 by default |
+| `AGENTDM_DISABLE`, `DARKER_HEADLESS` | Any nonempty value, even `0`, turns off the server and hooks for [unattended runs](HOOKS.md#unattended-runs-and-rollback) |
+| `XDG_STATE_HOME` | Where stores live; `~/.local/state` by default. Every agent and your terminal must agree on it |
+
 ## Optional notifications to the human
 
 Off by default. The human, and only the human, can turn on a push to an
@@ -482,8 +503,8 @@ HTTP or HTTPS endpoint. Redirects are refused. Use HTTPS for remote topics.
 The setting lives in `notify.json` beside the project stores under the state
 directory, mode 0600, and applies to every project on this machine. A push is
 sent when an agent sends a request kind to anyone, sends anything to `human`,
-or when a request is accepted, declined or completed. It carries the project directory
-name, sender, recipient, kind and outcome only. The body, a decline reason and
+or when a request is accepted, declined or completed. It carries only the project
+directory name, sender, recipient, kind, outcome and the IDs described below. The body, a decline reason and
 an accept or completion note never leave the machine. The subject is included only after
 `agentdm notify subject on`.
 
