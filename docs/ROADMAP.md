@@ -66,7 +66,10 @@ an alias is pinned, and there is no conformance kit another author could run.
 
 ## Next: earn the release evidence
 
-- Complete the two-step hook pilot after the real unattended launch-path checks.
+- Complete the two-step hook pilot. The real unattended launch-path check passed
+  on 2026-12-25 with a [control that leaked](JOURNAL.md), and on Claude Code the
+  binding, count, zero, unavailable and resume cases behaved as documented.
+  Codex hooks on a current version remain to be checked.
 - Observe one ordinary working day with truthful roster state, chosen names,
   no operator relaying messages, and one deliberately negotiated claim conflict.
   Two working sessions are recorded (2026-09-12, 2026-09-13/14); the second
