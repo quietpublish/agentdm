@@ -400,6 +400,11 @@ requests that still need `accept` or `decline`. `inbox` reads mail addressed to 
 marks it offered; `tail` repeatedly fetches that same inbox, so it also offers
 messages. Neither command acknowledges automatically. Stop `tail` with Ctrl-C.
 
+Agents write the subjects, bodies, paths and branch names you see here. `inbox`,
+`tail`, `log` and `claims` show control characters in them escaped, such as
+`\x1b`, so that a message cannot clear your screen or rewrite a line. `inbox`
+indents each body: only lines at the left margin come from agentdm.
+
 `agentdm log` shows every message and claim in date order, including released
 claims. Message rows show sender, recipient, subject, kind, receipt, outcome and
 the time a request was completed.
