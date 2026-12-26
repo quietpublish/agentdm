@@ -98,14 +98,7 @@ def briefing(store, inc, since=None):
             raise AgentdmError("since must be a past UTC as_of value") from exc
     rec = store.check_incarnation(inc)
     alias = rec["alias"]
-    owners = {inc}
-    session = (store.binding(inc) or {}).get("session_id")
-    prior = rec.get("reclaimed_from")
-    while session and prior and prior not in owners:
-        if (store.binding(prior) or {}).get("session_id") != session:
-            break
-        owners.add(prior)
-        prior = store.incarnation(prior).get("reclaimed_from")
+    owners = store.lineage(inc)
     pending, accepted, claims, releases = [], [], [], []
     for m in store.headers(alias):
         if m["kind"] not in REQUEST_KINDS:
@@ -117,7 +110,8 @@ def briefing(store, inc, since=None):
         if not outcome:
             pending.append(request)
         elif outcome["outcome"] == "accepted" and outcome["decided_by"] in owners:
-            accepted.append(dict(request, decided_at=outcome["decided_at"]))
+            accepted.append(dict(request, decided_at=outcome["decided_at"],
+                                 completed_at=(outcome.get("completed") or {}).get("at")))
     for c in store.claims():
         if c["state"] == "released":
             at = c["released"]["at"]

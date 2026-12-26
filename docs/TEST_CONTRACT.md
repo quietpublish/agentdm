@@ -39,6 +39,8 @@ Run the full test baseline and deliberate regressions with `python3 tests/run_mu
 | CL-03 | A fresh project | Help then valid send/inbox run | Help is inert; message is actually stored and fetched | Real human CLI and store |
 | CL-04 | Messages with receipts and outcomes, a held claim, a queued request | Human runs `log` | One date-ordered timeline, each item once with state and outcome, no body; offers/acks/outcomes unchanged; extra args exit 2 | Real bin/agentdm and store inventory |
 | CL-05 | Mail queued for an agent and the human; no store elsewhere | `glance` runs | One line of per-alias counts, nothing when nothing is unread, nothing and no store outside one, offers untouched, extra args exit 2 | Real bin/agentdm and store inventory |
+| CL-06 | Held, stale and released claims | Human runs `claims` with and without `--all` | Both views show held and stale claims. Only `--all` includes released claims. | Real bin/agentdm and stdio peers |
+| CL-07 | Older and recent messages and claims with similar aliases | Human filters `log` by time, alias or both | Matching rows retain chronological order and queued receipts. Alias matches sender, recipient or holder exactly. | Real bin/agentdm and store |
 | DOC-01 | A new reader | README routes them by audience | User, contributor and license entrypoints exist | Local documentation |
 | DOC-02 | A local Markdown link | Its file target is followed | Target exists | All repository Markdown docs; not an external-link or anchor checker |
 | DOC-03 | Published hook JSON | Examples are parsed and commands run with either disable marker | Correct event wiring; no output/state; enabled session positive control writes | Real scripts; not real-host dispatch |
@@ -55,6 +57,11 @@ Run the full test baseline and deliberate regressions with `python3 tests/run_mu
 | IN-09 | An accepted request | The requester fetches the reply | The reply's metadata and frame name the decided message and its outcome | Real inbox text |
 | AC-16 | Pending mail; then a held claim and a pending request | The prompt hook runs | One count line; the claims sentence only in the second case; never a subject or body | Real hook subprocess |
 | IN-10 | A held claim | A request names it with `about_claim`; a note names it; the holder declines | `claims` lists the request with sender, receipt and outcome and reads contested only while unanswered; the note does not count; the envelope stays counts-only; an unknown claim id is refused; the human CLI names the contester | Real stdio and bin/agentdm |
+| IN-11 | An accepted handoff | The recipient completes it with a note, twice | The outcome stays accepted and gains one completion; no acknowledgement is invented; the sender's inbox holds the note and names the request; the second report changes nothing | Real stdio, status and inbox |
+| IN-12 | A note, an unanswered request, a declined one and another agent's | Each is completed | Refused; no completion | Real stdio and status |
+| IN-13 | Two accepted requests | The accepter reconnects, then a different session takes its alias | The same session can complete and its briefing shows which are completed; the different session is refused | Real stdio, two transports per alias |
+| IN-14 | A question the human accepted | The human completes it from the CLI | The agent is sent the note; status and `log` show the completion, `log` without the note; an accepted request is not shown completed | Real bin/agentdm and stdio |
+| IN-15 | The sender's stored record is damaged | One request is completed and another accepted | Both calls succeed and both receipts stand without a reply ID | Real stdio, damaged store file and status |
 | NT-01 | No notify setting | A request is sent | No HTTP request; no setting file | Loopback HTTP sink |
 | NT-02 | ntfy enabled at a loopback sink | Requests, notes and a decline occur | One titled POST per wanted event with sender, recipient, kind and outcome; no subject unless enabled; never a body or reason; send returns at once | Loopback HTTP sink and timing |
 | NT-03 | Telegram enabled at a loopback API | Human declines | One JSON POST to sendMessage with the chat id and metadata only | Loopback HTTP sink |
@@ -184,7 +191,8 @@ turn the scenario vacuous and let the recursion mutation survive.
 The outcome receipt is owned by the store beside offers and acks: it requires a
 prior offer to the same incarnation (or human), a request kind and no earlier
 outcome. It records the decision before attempting a reply through the
-ordinary send path. The notifier owns nothing about mail state: it reads
+ordinary send path. A completion is added to an accepted outcome by the same
+rule: recorded first, then sent. The notifier owns nothing about mail state: it reads
 the human's setting, decides whether an event is wanted, renders metadata only,
 and pushes on a daemon thread from the server or inline from the short-lived
 CLI. Loopback HTTP sinks stand in for ntfy and Telegram; no test reaches the

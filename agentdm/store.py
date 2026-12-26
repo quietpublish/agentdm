@@ -470,6 +470,19 @@ class Store:
         rec["availability"] = state
         _write_json(self._p("incarnations", f"{inc}.json"), rec)
 
+    @serialized
+    def lineage(self, inc):
+        """This incarnation and those it reclaimed the alias from, for as long as they were the same session."""
+        owners = {inc}
+        session = (self.binding(inc) or {}).get("session_id")
+        prior = self.incarnation(inc).get("reclaimed_from")
+        while session and prior and prior not in owners:
+            if (self.binding(prior) or {}).get("session_id") != session:
+                break
+            owners.add(prior)
+            prior = self.incarnation(prior).get("reclaimed_from")
+        return owners
+
     # ---------------------------------------------------------------- session binding
     @serialized
     def bind_session(self, inc, session_id, source):
@@ -865,6 +878,8 @@ class Store:
             outcome = _read_json(self._p("outcomes", f"{key}.json"))
             if outcome:
                 m["outcome"] = outcome["outcome"]
+                if outcome.get("completed"):
+                    m["completed_at"] = outcome["completed"]["at"]
             out.append(m)
         for gone in set(index) - {fn.partition(":")[0] for fn in files}:
             del index[gone]
@@ -956,8 +971,6 @@ class Store:
                             {"outcome": "withdrawn", "decided_by": inc or HUMAN, "alias": alias, "decided_at": _now(),
                              "kind": None, "reply_message_id": None, "note": f"withdrawn to accept {message_id}"},
                             exclusive=True)
-        sender_inc = m["sender_inc"]
-        sender = self._alias_of(sender_inc)
         receipt = {"outcome": outcome, "decided_by": inc or HUMAN, "alias": alias, "decided_at": _now(),
                    "kind": m["kind"], "reply_message_id": None, "note": note}
         # Commit the decision before publishing any reply. A missing reply never undoes a decision.
@@ -967,18 +980,49 @@ class Store:
             if (_read_json(path) or {}).get("outcome") == "withdrawn":
                 raise AgentdmError("the sender withdrew this request when they accepted yours; yours stands") from None
             raise AgentdmError("message already has an outcome; the first decision stands") from None
-        reply = None
-        try:
-            if sender == HUMAN or (sender and self._alias_current(sender) == sender_inc):
-                reply = self.send(alias, inc, sender, f"{outcome}: {m['subject']}", note, "ack", message_id,
-                                  outcome_for=(message_id, outcome))
-                receipt["reply_message_id"] = reply
-                _write_json(path, receipt)
-        except (AgentdmError, OSError, ValueError):
-            pass  # status remains authoritative even when delivery or receipt enrichment failed
+        sender = self._tell_sender(alias, inc, m, outcome, receipt, path, receipt)
         withdrawn = [c["message_id"] for c in crossed or ()] if crossed_choice == "withdraw_mine" else []
-        return {"message_id": message_id, "outcome": outcome, "reply_message_id": reply,
+        return {"message_id": message_id, "outcome": outcome, "reply_message_id": receipt["reply_message_id"],
                 "reply_to": sender, "kind": m["kind"], **({"withdrawn": withdrawn} if withdrawn else {})}
+
+    def _tell_sender(self, alias, inc, m, word, entry, path, record):
+        """Send the original sender `entry`'s note and save the reply's ID in it. Returns the sender's alias.
+        The receipt is already recorded, so nothing here may fail the call, not even a damaged sender record."""
+        sender_inc, sender = m["sender_inc"], None
+        try:
+            sender = self._alias_of(sender_inc)
+            if sender == HUMAN or (sender and self._alias_current(sender) == sender_inc):
+                entry["reply_message_id"] = self.send(alias, inc, sender, f"{word}: {m['subject']}", entry["note"], "ack",
+                                                      m["message_id"], outcome_for=(m["message_id"], word))
+                _write_json(path, record)
+        except Exception:
+            pass  # status remains authoritative even when delivery or receipt enrichment failed
+        return sender
+
+    @serialized
+    def complete(self, alias, inc, message_id, note=""):
+        """Add to an accepted outcome that its accepter reports the work finished, and tell the sender. It is
+        their word, not proof, and the first report stands. Like a claim, the promise belongs to the connection
+        that made it. The same session may still report after a reconnect; another that takes the alias may not."""
+        self._actor(alias, inc)
+        if not isinstance(note, str):
+            raise AgentdmError("completion note must be text")
+        m = self._find(alias, message_id)
+        if m is None:
+            raise self._not_offered(alias, message_id)
+        path = self._p("outcomes", f"{_mid_key(message_id)}.json")
+        receipt = _read_json(path) or {}
+        if receipt.get("outcome") != "accepted":
+            raise AgentdmError(f"only a request you accepted can be completed; this one has outcome {receipt.get('outcome')}")
+        if receipt["decided_by"] not in (self.lineage(inc) if inc else {HUMAN}):
+            raise AgentdmError("a different session accepted this request, so this one cannot complete it")
+        if receipt.get("completed"):
+            raise AgentdmError("request is already completed; the first report stands")
+        done = receipt["completed"] = {"at": _now(), "by": inc or HUMAN, "note": note, "reply_message_id": None}
+        _write_json(path, receipt)
+        sender = self._tell_sender(alias, inc, m, "completed", done, path, receipt)
+        return {"message_id": message_id, "outcome": "completed", "reply_message_id": done["reply_message_id"],
+                "reply_to": sender, "kind": m["kind"]}
 
     @serialized
     def status(self, message_id):
@@ -1013,10 +1057,12 @@ class Store:
         for alias in self._mailbox_names():
             for m in self.messages(alias):
                 st = self.receipt(m["message_id"])
+                outcome = st.get("outcome") or {}
                 when = email.utils.parsedate_to_datetime(m["date"]).astimezone(datetime.timezone.utc)
                 rows.append({"at": when, "type": "message", "id": m["message_id"], "from": m["from"],
                              "to": alias, "kind": m["kind"], "subject": m["subject"], "state": st["state"],
-                             "outcome": (st.get("outcome") or {}).get("outcome"), "in_reply_to": m["in_reply_to"]})
+                             "outcome": outcome.get("outcome"), "completed_at": (outcome.get("completed") or {}).get("at"),
+                             "in_reply_to": m["in_reply_to"]})
         for c in self.claims():
             when = datetime.datetime.strptime(c["since"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
             rows.append({"at": when, "type": "claim", "id": c["id"], "alias": c["alias"], "paths": c["paths"],

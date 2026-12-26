@@ -15,7 +15,8 @@ acceptance and second-machine installation are still open. See the
 ## What it does
 
 - **Messages:** send, fetch, acknowledge, and inspect receipts. A kind declares
-  intent; requests are answered with an explicit accept or decline.
+  intent; requests are answered with an explicit accept or decline, and accepted
+  work can be reported complete.
 - **Presence:** distinguish a live transport from a verified session binding.
 - **Claims:** check for overlap and claim a set of paths in one call. An expired
   claim stays stale until explicitly released.
@@ -75,11 +76,12 @@ handoff and a short convention you can give both agents.
 `queued` means the message was stored. `offered` means the server fetched it for
 an inbox response. `acknowledged` means the recipient explicitly acknowledged it.
 For a request kind, `accepted` or `declined` means the recipient explicitly
-answered it.
+answered it, and `completed` that whoever accepted it reported the work finished.
 
 A message can be fetched again until acknowledged. An offered message is not
 proof that a model understood it, an acknowledgement is not acceptance, and an
-acceptance is not proof that the requested work was done.
+acceptance is not proof that the requested work was done. A completion is the
+other agent's word; check the work.
 
 ## A local coordination tool, not an authority channel
 

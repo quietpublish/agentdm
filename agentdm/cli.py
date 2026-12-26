@@ -1,7 +1,7 @@
 """Human CLI. The human is a participant with fixed alias `human`."""
-import json, os, sys, time
+import json, os, re, sys, time
 from . import version_text
-from .store import resolve_store, find_store, git_common_dir, HUMAN, AgentdmError, KINDS, Crossed
+from .store import resolve_store, find_store, git_common_dir, validate_alias, HUMAN, AgentdmError, KINDS, Crossed
 from . import notify
 from .awareness import crossing_note
 
@@ -22,12 +22,15 @@ USAGE = """agentdm - local DMs between agent sessions in this project
   agentdm accept <message-id> [note]   answer a request kind: records the outcome, replies to the sender
                                        (--withdraw-mine or --keep-both first, if it crossed with yours)
   agentdm decline <message-id> [reason]
-  agentdm status <message-id>          queued | offered | acknowledged, plus outcome once decided
-  agentdm claims                       all claims with state held | stale | released, and who contests them
+  agentdm complete <message-id> [note] report a request you accepted as finished; replies to the sender
+  agentdm status <message-id>          queued | offered | acknowledged, plus outcome and completion once recorded
+  agentdm claims [--all]               held and stale claims and who contests them (--all adds released claims)
   agentdm check <path> [path ...]      check project-relative paths for held or stale claims (read only)
   agentdm release <claim-id>           human release (the only path besides the holder)
   agentdm tail                         poll human's inbox every second
-  agentdm log                          one timeline of every message (receipt, outcome) and claim; reads only
+  agentdm log [--since <duration>] [--with <alias>]
+                                       read-only message and claim timeline (e.g. 30m, 2h, 1d)
+                                       --with matches the sender, recipient or claim holder
   agentdm glance                       per-alias unread counts, one line, nothing when nothing; for status lines
   agentdm store                        resolved store path for this project
   agentdm notify                       show the human notification setting (off by default)
@@ -43,6 +46,31 @@ Project is $AGENTDM_PROJECT_DIR or the current directory (any subdir or worktree
 """
 
 CROSSED_FLAGS = ("--keep-both", "--withdraw-mine")
+
+
+def _log_filters(args):
+    """Return an inclusive cutoff in epoch seconds and an exact alias, or None for bad usage."""
+    since = peer = None
+    if len(args) % 2:
+        return None
+    for flag, value in zip(args[::2], args[1::2]):
+        if flag == "--since" and since is None:
+            if not re.fullmatch(r"[1-9][0-9]*[smhd]", value):
+                return None
+            seconds = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+            try:
+                since = int(time.time()) - int(value[:-1]) * seconds[value[-1]]
+            except ValueError:
+                return None
+        elif flag == "--with" and peer is None:
+            try:
+                validate_alias(value)
+            except AgentdmError:
+                return None
+            peer = value
+        else:
+            return None
+    return since, peer
 
 
 def _notify_form_ok(args):
@@ -151,14 +179,17 @@ def main(argv=None):
             print(f"agentdm: {exc}", file=sys.stderr)
             return 1
     arity = {"watch": (0, 1), "doctor": (0, 0), "who": (0, 1), "check": (1, None), "send": (2, None), "inbox": (0, 0), "ack": (1, 1),
-             "accept": (1, None), "decline": (1, None),
-             "status": (1, 1), "claims": (0, 0), "release": (1, 1), "tail": (0, 0),
-             "name": (2, 2), "forget": (1, 1), "gc": (0, 0), "store": (0, 0), "notify": (0, 3), "log": (0, 0), "glance": (0, 0)}
+             "accept": (1, None), "decline": (1, None), "complete": (1, None),
+             "status": (1, 1), "claims": (0, 1), "release": (1, 1), "tail": (0, 0),
+             "name": (2, 2), "forget": (1, 1), "gc": (0, 0), "store": (0, 0), "notify": (0, 3), "log": (0, 4), "glance": (0, 0)}
     minimum, maximum = arity.get(cmd, (0, 0))
+    if cmd == "log":
+        filters = _log_filters(args)
     invalid = (cmd not in arity or len(args) < minimum
                or (maximum is not None and len(args) > maximum)
                or (cmd == "watch" and args not in ([], ["--once"]))
-               or (cmd == "who" and args not in ([], ["--all"]))
+               or (cmd in ("who", "claims") and args not in ([], ["--all"]))
+               or (cmd == "log" and filters is None)
                or (cmd == "send" and (kind not in KINDS or about_claim == ""))
                or (cmd == "notify" and not _notify_form_ok(args)))
     if invalid:
@@ -189,10 +220,11 @@ def main(argv=None):
                     print("agentdm: " + crossing_note(m["crossed"], *CROSSED_FLAGS))
         elif cmd == "ack":
             store.ack(HUMAN, None, args[0]); print("acknowledged")
-        elif cmd in ("accept", "decline"):
-            outcome = "accepted" if cmd == "accept" else "declined"
-            result = store.decide(HUMAN, None, args[0], outcome, " ".join(args[1:]),
-                                  crossed_choice=crossed_choice)
+        elif cmd in ("accept", "decline", "complete"):
+            outcome = {"accept": "accepted", "decline": "declined", "complete": "completed"}[cmd]
+            note = " ".join(args[1:])
+            result = (store.complete(HUMAN, None, args[0], note) if cmd == "complete" else
+                      store.decide(HUMAN, None, args[0], outcome, note, crossed_choice=crossed_choice))
             notify.notify(store, {"event": "outcome", "by": HUMAN, "to": result["reply_to"],
                                   "kind": result["kind"], "outcome": outcome, "message_id": args[0]}, sync=True)
             if result["reply_message_id"]:
@@ -202,10 +234,17 @@ def main(argv=None):
         elif cmd == "status":
             print(json.dumps(store.status(args[0]), indent=1))
         elif cmd == "claims":
+            omitted = 0
             for c in store.claims(detail=True):
+                if c["state"] == "released" and "--all" not in args:
+                    omitted += 1
+                    continue
                 open_by = sorted({r["from"] for r in c["requests"] if r["outcome"] is None})
                 flag = f"  contested by {', '.join(open_by)}" if c["contested"] else ""
                 print(f"{c['id']}  {c['state']:<9} {c['alias']:<20} {c['branch'] or '-':<12} {' '.join(c['paths'])}{flag}")
+            if omitted:
+                noun = "claim" if omitted == 1 else "claims"
+                print(f"{omitted} released {noun} hidden (use --all to show)", file=sys.stderr)
         elif cmd == "release":
             store.release(args[0], by_human=True); print("released")
         elif cmd == "tail":
@@ -217,14 +256,22 @@ def main(argv=None):
                         print(f"{time.strftime('%H:%M:%S')}  {m['from']}  [{m['kind']}] {m['subject']}: {m['body'].strip()}", flush=True)
                 time.sleep(1)
         elif cmd == "log":
+            since, peer = filters
             for r in store.timeline():
+                if since is not None and r["at"].timestamp() < since:
+                    continue
                 at = r["at"].astimezone().strftime("%Y-%m-%d %H:%M:%S")
                 if r["type"] == "message":
                     sender = r["from"].rpartition("/")[2].rpartition("@")[0] or r["from"]
+                    if peer is not None and peer not in (sender, r["to"]):
+                        continue
                     outcome = f" outcome={r['outcome']}" if r["outcome"] else ""
+                    outcome += f" completed {r['completed_at'][11:19]}Z" if r["completed_at"] else ""
                     reply = " (reply)" if r["in_reply_to"] else ""
                     print(f"{at}  msg   {r['id']}  {sender} -> {r['to']}  [{r['kind']}] {r['state']}{outcome}{reply}  {r['subject']}")
                 else:
+                    if peer is not None and peer != r["alias"]:
+                        continue
                     rel = f" released {r['released_at'][11:19]}Z by {'human' if r['released_by'] == HUMAN else r['alias']}" if r["released_at"] else ""
                     print(f"{at}  claim {r['id']}  {r['alias']}  {r['state']}{rel}  {' '.join(r['paths'])}")
         elif cmd == "name":
