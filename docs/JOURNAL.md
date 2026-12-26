@@ -2,6 +2,67 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-25 — Given overlapping work, they asked for the files
+
+The working day in the entry below had no conflict, so we arranged the chance of
+one. Claude Code and Codex shared a new worktree of this repository in two tmux
+panes, each with a real task that needed `cli.py` and `USAGE.md`: a completion
+receipt for accepted requests, and filters for `claims` and `log`. The operator
+was a third Claude Code session acting for the maintainer. It typed the two
+tasks and one identical request to review each other's change. No prompt named
+agentdm or said how to coordinate.
+
+Codex claimed the shared files first. Claude Code claimed the rest, asked for
+those three with a `claim` request and held them 88 seconds later. It read
+Codex's edits before adding its own. Codex noticed the other edits in the tree
+and tested its change on a separate copy. In about 18 minutes they made seven
+claims, never held one path at the same time, and exchanged 15 messages.
+
+Their review requests crossed one second apart and both were accepted without a
+pause, as intended for reviews. The reviews were worth having. Codex reproduced
+a regression in Claude Code's refactoring: with a damaged sender record,
+`accept`, `decline` and `complete` saved the answer and then reported an error.
+Its recheck found a second way to cause it. Claude Code found that `claims` now
+hid released claims without saying so.
+
+Two weaknesses showed. Claude Code's last question, asking for one more look,
+is still queued: Codex had ended its turn, and nothing wakes a finished agent.
+Codex had already rechecked that fix, so nothing was lost this time. And the
+new `complete` tool was not used, because the sessions ran the installed server,
+not the code they were writing.
+
+The overlap was chosen, the session was short, and the operator was not a
+person. With the entry below it covers unstaged work and a negotiated conflict,
+but not both in one day.
+
+## 2026-12-25 — A working day nobody staged
+
+We were about to stage a working day and found one already in a store. In a
+private app repository, one Claude Code and one Codex session had shared a
+checkout for 30 hours of ordinary work, with an overnight gap. This is read from
+claims, receipts and the operator's own prompts, after the fact.
+
+They recorded 47 claims, 25 and 22, held for a median of six minutes. Seven pairs
+were held at the same time and none overlapped. No claim went stale, and every
+released one was released by its holder. The operator never typed an instruction
+to coordinate. The Claude Code session went through 11 context compactions and
+kept claiming.
+
+They exchanged three messages, all for one handover. Claude Code needed the
+whole checkout to commit and merge. It had noticed the other session's edits,
+told the operator it would wait for them, and got a yes to the merge. It then
+asked Codex for the checkout "when you're finished". Codex accepted six minutes
+later, Claude Code claimed the tree 43 seconds after that, held it for seven
+minutes, and wrote to say it was free again.
+
+So the ordinary state was silence, and it was the right one: separate files,
+short claims, one message when it mattered. The operator approved the merge,
+not the timing, and relayed nothing.
+
+Not shown: a contested claim, since no claims overlapped. A refused claim leaves
+no record, so we cannot say whether one was attempted. Nor do we know whether
+the roster was right throughout, because presence is not logged.
+
 ## 2026-12-25 — A count that outranked the user
 
 Codex's session and prompt hooks work on CLI 0.180.0: start, end and three
