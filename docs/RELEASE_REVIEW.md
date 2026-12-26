@@ -21,9 +21,11 @@ handoff code, parts of the store, and every tracked file for private details.
   tracked files. Nine merge commits made on GitHub carry the publisher's business
   address instead of the noreply one that the [export note](EXPORT_NOTE.md) describes.
 
-Open: a second-machine install and exchange by someone else, the decision on the
-[working-day evidence](ROADMAP.md), the release date and tag, and the hosted matrix
-on the release commit. The version and [notes](../CHANGELOG.md) are drafted.
+The maintainer accepted the [working-day evidence](ROADMAP.md) for 0.1.0 on
+2026-12-26: two sessions, neither of which showed everything the gate asks for.
+
+Open: a second-machine install and exchange by someone else, the release date and
+tag, and the hosted matrix on the release commit. The version and [notes](../CHANGELOG.md) are drafted.
 
 ## 2026-09-07: first candidate
 
@@ -176,8 +178,10 @@ also remains an operator rotation action; never publish raw session logs.
   Received 2026-12-25 for `661cda8`, through both launchers and with an unguarded
   copy that leaked ([journal](JOURNAL.md)). Repeat it if the hooks, the markers
   or the launchers change.
-- Approved two-step hook pilot and an ordinary working day of truthful roster
-  state and claims-mediated collaboration; then a second-machine install/exchange.
+- Approved two-step hook pilot: received 2026-12-25 ([journal](JOURNAL.md)). An
+  ordinary working day of truthful roster state and claims-mediated collaboration:
+  accepted 2026-12-26, with the gap named in the [roadmap](ROADMAP.md). A
+  second-machine install/exchange remains open.
 - Final release diff/content review after license/history choices. There is no
   claim that this bounded review exhausts races or malformed-input cases. In
   particular, transport input has no byte-size limit; recursion handling is not

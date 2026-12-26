@@ -75,12 +75,13 @@ an alias is pinned, and there is no conformance kit another author could run.
   the user. The unattended launch-path check passed with a control that leaked.
 - Observe one ordinary working day with truthful roster state, chosen names,
   no operator relaying messages, and one deliberately negotiated claim conflict.
-  Two working sessions are recorded (2026-09-12, 2026-09-13/14); the second
+  **Accepted by the maintainer on 2026-12-26 for 0.1.0**, on the two 2026-12-25
+  sessions described here. Two earlier working sessions are recorded (2026-09-12, 2026-09-13/14); the second
   produced a negotiated conflict with both hosts online and no operator action.
   A 30-hour unscripted day was read from its records on 2026-12-25, with no
   conflict in it. A short arranged session the same day had a conflict the two
-  agents settled themselves ([journal](JOURNAL.md)). No single day showed both;
-  whether the two together are enough is the maintainer's decision.
+  agents settled themselves ([journal](JOURNAL.md)). No single day showed both,
+  so how agents settle a conflict in a long unscripted day is still unobserved.
 - Run the declared hosted platform/interpreter matrix on the release candidate.
 - Review the final source once more on the release commit. The history question
   was settled by the [clean-history export](EXPORT_NOTE.md).
