@@ -27,7 +27,9 @@ class CliAcceptance(AcceptanceCase):
                           ("log", "--since", "-1d"), ("log", "--since", "2x"),
                           ("log", "--with"), ("log", "--with", "bad/alias"),
                           ("log", "--with", "alpha", "--with", "beta"),
-                          ("log", "--since", "2h", "--since", "1d"), ("log", "--other", "beta"))):
+                          ("log", "--since", "2h", "--since", "1d"), ("log", "--other", "beta"),
+                          ("log", "--open", "--open"), ("log", "--open", "beta"),
+                          ("log", "--with", "--open"), ("log", "--since", "--open"))):
             with self.subTest(arguments=arguments):
                 state = self.scratch / ("state-%d" % i)
                 result = self.cli(*arguments, state=state)
@@ -171,6 +173,56 @@ class LogAcceptance(AcceptanceCase):
         for mid in (old, sent, received, unrelated):
             self.assertEqual(store.status(mid)["state"], "queued")
 
+    def test_cl08_log_open_shows_only_requests_still_owed(self):
+        """Given requests in every state, notes and a claim; when filtering for open; then only unanswered
+        requests and unfinished accepted ones remain, in order, alone or with the other filters."""
+        store = resolve_store(str(self.project), str(self.state))
+        alpha = store.register("alpha", family="test", pid=1, ppid=0)["incarnation_id"]
+        beta = store.register("beta", family="test", pid=2, ppid=0)["incarnation_id"]
+        earlier = time.time() - 3 * 3600
+        with patch("email.utils.formatdate", return_value=email.utils.formatdate(earlier, usegmt=True)):
+            old = store.send("alpha", alpha, "beta", "old", "PRIVATE_BODY", "question")
+        read, accepted, done, declined = (store.send("alpha", alpha, "beta", subject, "PRIVATE_BODY", kind) for subject, kind in
+                                          (("read", "claim"), ("accepted", "handoff"), ("done", "handoff"), ("declined", "review-request")))
+        store.inbox("beta", beta)
+        store.ack("beta", beta, read)
+        store.decide("beta", beta, accepted, "accepted")
+        store.decide("beta", beta, done, "accepted")
+        store.complete("beta", beta, done)
+        store.decide("beta", beta, declined, "declined")
+        store.send("alpha", alpha, "beta", "note", "PRIVATE_BODY")
+        store.claim(alpha, ["file"])
+        queued = store.send("human", None, "alpha", "queued", "PRIVATE_BODY", "question")
+
+        lines = self.cli("log").stdout.splitlines()
+        receipts = {str(p): p.read_bytes() for p in self.state.rglob("*.json")}
+        for args, expected in [
+            (("--open",), {old, read, accepted, queued}),
+            (("--since", "2h", "--open"), {read, accepted, queued}),
+            (("--open", "--with", "beta"), {old, read, accepted}),
+            (("--with", "human", "--open", "--since", "2h"), {queued}),
+        ]:
+            with self.subTest(args=args):
+                result = self.cli("log", *args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), [line for line in lines if line.split()[3] in expected])
+        self.assertEqual(receipts, {str(p): p.read_bytes() for p in self.state.rglob("*.json")})
+
+    def test_cl08_log_open_omits_a_request_withdrawn_before_it_was_fetched(self):
+        """Given crossed requests; when one side withdraws its own, still unfetched, to accept the other; then
+        status and the log show it withdrawn and only the accepted one is open."""
+        store = resolve_store(str(self.project), str(self.state))
+        alpha = store.register("alpha", family="test", pid=1, ppid=0)["incarnation_id"]
+        beta = store.register("beta", family="test", pid=2, ppid=0)["incarnation_id"]
+        withdrawn = store.send("alpha", alpha, "beta", "alpha splits", "synthetic", "question")
+        kept = store.send("beta", beta, "alpha", "beta splits", "synthetic", "question")
+        store.inbox("alpha", alpha)
+        store.decide("alpha", alpha, kept, "accepted", crossed_choice="withdraw_mine")
+        self.assertEqual({line.split()[3] for line in self.cli("log", "--open").stdout.splitlines()}, {kept})
+        self.assertIn("queued outcome=withdrawn", self.cli("log").stdout.split(withdrawn, 1)[1].splitlines()[0])
+        receipt = store.status(withdrawn)
+        self.assertEqual((receipt["state"], receipt["outcome"]["outcome"]), ("queued", "withdrawn"))
+
     def test_cl07_log_includes_the_cutoff_second(self):
         """Given a message at the cutoff, then it stays visible until the next second."""
         store = resolve_store(str(self.project), str(self.state))
@@ -182,18 +234,89 @@ class LogAcceptance(AcceptanceCase):
                 self.assertEqual(cli.main(["log", "--since", "2h"]), 0)
                 self.assertEqual(mid in out.getvalue(), visible)
 
-    def test_cl07_log_matches_the_alias_shown_after_rename(self):
-        """Given a rename, then earlier mail keeps its sender while the mailbox and claims move."""
+    def test_cl07_log_follows_renames_after_gc_and_alias_reuse(self):
+        """Given two renames and a reused name, then each sender's mail matches only its current alias."""
+        store = resolve_store(str(self.project), str(self.state))
+        inc = store.register("old", family="test", pid=1, ppid=0)["incarnation_id"]
+        sent = store.send("old", inc, "human", "sent", "synthetic", "question")
+        received = store.send("human", None, "old", "received", "synthetic")
+        claim = store.claim(inc, ["file"])
+        store.rename_alias("old", "middle")
+        during = store.send("middle", inc, "human", "during", "synthetic")
+        store.rename_alias("middle", "new")
+        store.gc()
+        other = store.register("old", family="test", pid=2, ppid=0)["incarnation_id"]
+        unrelated = store.send("old", other, "human", "unrelated", "synthetic", "question")
+        for args, expected in [
+            (("new",), {sent, during, received, claim}),
+            (("middle",), set()),
+            (("old",), {unrelated}),
+            (("human",), {sent, during, received, unrelated}),
+            (("new", "--open", "--since", "1d"), {sent}),
+        ]:
+            with self.subTest(args=args):
+                result = self.cli("log", "--with", *args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual({line.split()[3] for line in result.stdout.splitlines()}, expected)
+                if sent in expected:
+                    self.assertIn(f"{sent}  old -> human", result.stdout)
+
+    def test_cl07_log_follows_a_reconnect_but_stops_at_a_different_session(self):
+        """Given a takeover, a reconnect and a rename, only the reconnecting session's history moves."""
+        store = resolve_store(str(self.project), str(self.state))
+        first = store.register("old", family="test", pid=1, ppid=0, session_id="a")["incarnation_id"]
+        unrelated = store.send("old", first, "human", "first", "synthetic")
+        previous = store.claim(first, ["other"])
+        second = store.register("old", family="test", pid=2, ppid=0, session_id="b")["incarnation_id"]
+        sent = store.send("old", second, "human", "second", "synthetic")
+        claim = store.claim(second, ["file"])
+        current = store.register("old", family="test", pid=3, ppid=0, session_id="b")["incarnation_id"]
+        later = store.send("old", current, "human", "later", "synthetic")
+        store.rename_alias("old", "new")
+        for alias, expected in [("new", {sent, later, claim}), ("old", {unrelated, previous})]:
+            with self.subTest(alias=alias):
+                result = self.cli("log", "--with", alias)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual({line.split()[3] for line in result.stdout.splitlines()}, expected)
+
+        # A subsequent self-rename retires the record that proves the earlier reconnect.
+        final = store.register("final", family="test", pid=3, ppid=0, session_id="b")["incarnation_id"]
+        store.retire(current, final)
+        store.gc()
+        result = self.cli("log", "--with", "final")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({line.split()[3] for line in result.stdout.splitlines()}, {sent, later, claim})
+
+    def test_cl07_log_follows_a_transport_choosing_a_new_name(self):
+        """Given a transport without a session ID, when it registers a new name, its sent mail and claims follow."""
+        peer = self.peer("old", "")
+        peer.call(2, "send", to="human", subject="before", body="synthetic")
+        sent = StdioPeer.payload(peer.response(2))["message_id"]
+        peer.call(3, "claim", paths=["file"])
+        claim = StdioPeer.payload(peer.response(3))["claim_id"]
+        peer.call(4, "register", alias="new")
+        self.assertEqual(StdioPeer.payload(peer.response(4))["alias"], "new")
+        self.assertEqual(self.cli("gc").returncode, 0)
+        result = self.cli("log", "--with", "new")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({line.split()[3] for line in result.stdout.splitlines()}, {sent, claim})
+
+    def test_cl07_log_falls_back_to_the_header_for_an_unreadable_sender(self):
+        """Given missing or damaged sender history, then the original alias still finds the message."""
         store = resolve_store(str(self.project), str(self.state))
         inc = store.register("old", family="test", pid=1, ppid=0)["incarnation_id"]
         sent = store.send("old", inc, "human", "sent", "synthetic")
-        received = store.send("human", None, "old", "received", "synthetic")
-        claim = store.claim(inc, ["file"])
         store.rename_alias("old", "new")
-        for alias, expected in [("old", {sent}), ("new", {received, claim})]:
-            result = self.cli("log", "--with", alias)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual({line.split()[3] for line in result.stdout.splitlines()}, expected)
+        record = next(self.state.rglob(f"incarnations/{inc}.json"))
+        for damage in (None, "{", '["bad"]', '{"alias":"invalid/name"}'):
+            with self.subTest(damage=damage):
+                if damage is None:
+                    record.unlink()
+                else:
+                    record.write_text(damage)
+                result = self.cli("log", "--with", "old")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(sent, result.stdout)
 
 
 class GlanceAcceptance(AcceptanceCase):
