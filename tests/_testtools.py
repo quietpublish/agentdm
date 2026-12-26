@@ -16,10 +16,13 @@ def main(argv):
             hold = PresenceHold(store._presence_path(reg["incarnation_id"]), reg,
                                 guard_fork="--no-guard" not in argv)
         if "--fork" in argv:
+            started, tell = os.pipe()
             pid = os.fork()
             if pid == 0:
+                os.write(tell, b".")                            # its at-fork handlers have run by now
                 time.sleep(60)                                  # child lingers with the inherited fd
                 os._exit(0)
+            os.read(started, 1)                                 # else a slow child still holds the lock when we exit
             reg["fork_child_pid"] = pid
             print(json.dumps(reg), flush=True)
             os._exit(0)                                          # parent leaves immediately
