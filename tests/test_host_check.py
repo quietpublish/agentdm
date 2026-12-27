@@ -4,12 +4,14 @@ Each scenario runs experiments/host_check against a scripted host with one fault
 """
 import concurrent.futures
 import importlib.util
+import io
 import json
 from pathlib import Path
 import sys
 import tempfile
 import textwrap
 import threading
+from unittest import mock
 import unittest
 
 spec = importlib.util.spec_from_file_location("host_check", Path(__file__).parents[1] / "experiments/host_check/check.py")
@@ -93,6 +95,63 @@ FAULTS = {                                             # what each fault must tu
 }
 
 
+class SessionSelection(unittest.TestCase):
+    def setUp(self):
+        def replace(obj, attr, **kwargs):
+            patch = mock.patch.object(obj, attr, **kwargs)
+            self.addCleanup(patch.stop)
+            return patch.start()
+
+        self.exchange = replace(check, "exchange", return_value=([check.row("registers", "pass")], 0))
+        self.interrupt = replace(check, "interrupt", return_value=[check.row("interrupting cancels the wait", "pass")])
+        self.version = replace(check, "host_version", return_value="scripted 1.0")
+        self.which = replace(check.shutil, "which", return_value="/fake/host")
+        self.output = replace(sys, "stdout", new=io.StringIO())
+
+    def test_both_sessions_by_default(self):
+        self.assertEqual(check.main(["codex"]), 0)
+        self.exchange.assert_called_once()
+        self.interrupt.assert_called_once()
+
+    def test_only_exchange_skips_interrupt_even_with_tmux(self):
+        self.assertEqual(check.main(["codex", "--only", "exchange"]), 2)
+        self.exchange.assert_called_once()
+        self.interrupt.assert_not_called()
+        self.assertIn("not tested  interrupt checks", self.output.getvalue())
+
+    def test_only_interrupt_needs_no_batch_executable(self):
+        self.which.side_effect = lambda name: name in ("interactive", "tmux")
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "results.jsonl"
+            status = check.main(["--only", "interrupt", "--json", str(log), "--tui", "interactive {prompt}",
+                                 "--", "missing-batch", "{prompt}"])
+            report = json.loads(log.read_text())
+        self.assertEqual(status, 2)
+        self.exchange.assert_not_called()
+        self.interrupt.assert_called_once()
+        self.assertEqual(self.version.call_args_list, [mock.call("interactive")] * 2)
+        self.assertIsNone(report["exit"])
+        self.assertEqual([(r["check"], r["verdict"]) for r in report["results"]],
+                         [("exchange checks", "not tested"), ("interrupting cancels the wait", "pass")])
+
+    def test_only_interrupt_without_tmux_does_not_start_exchange(self):
+        self.which.side_effect = lambda name: name != "tmux"
+        self.assertEqual(check.main(["codex", "--only", "interrupt"]), 2)
+        self.exchange.assert_not_called()
+        self.interrupt.assert_not_called()
+        self.version.assert_not_called()
+        self.assertIn("tmux is not installed", self.output.getvalue())
+
+    def test_failure_takes_precedence_over_skipped_session(self):
+        self.exchange.return_value = [check.row("registers", "fail")], 1
+        self.assertEqual(check.main(["codex", "--only", "exchange"]), 1)
+
+    def test_unknown_session_is_rejected(self):
+        with mock.patch.object(sys, "stderr", io.StringIO()), self.assertRaises(SystemExit) as error:
+            check.parse(["codex", "--only", "both"])
+        self.assertEqual(error.exception.code, 2)
+
+
 class ScriptedHosts(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -126,6 +185,98 @@ class ScriptedHosts(unittest.TestCase):
     def test_a_host_that_never_connects_fails(self):
         self.assertEqual(self.seen["never-connects"]["connects and lists the tools"], "fail")
         self.assertNotIn("pass", [v for c, v in self.seen["never-connects"].items() if not c.startswith("server stops")])
+
+
+class HostVersion(unittest.TestCase):
+    """The check records the host binary's --version; some hosts update themselves mid-run."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="agentdm-hc-ver-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name).resolve()
+
+    def write_program(self, body):
+        path = self.root / "program"
+        path.write_text("#!/usr/bin/env python3\n" + textwrap.dedent(body))
+        path.chmod(0o755)
+        return str(path)
+
+    def test_host_version_reads_the_first_line(self):
+        """Given a program that prints a version; when asked; then the first line is returned."""
+        program = self.write_program('''
+            import sys
+            if sys.argv[1:] == ["--version"]:
+                print("mine 1.2.3\\nextra")
+            else:
+                sys.exit(2)
+        ''')
+        self.assertEqual(check.host_version(program), "mine 1.2.3")
+
+    def test_host_version_falls_back_to_stderr(self):
+        """Given a program that writes --version only on stderr; when asked; then that line is used."""
+        program = self.write_program('''
+            import sys
+            if sys.argv[1:] == ["--version"]:
+                print("mine 9.0", file=sys.stderr)
+        ''')
+        self.assertEqual(check.host_version(program), "mine 9.0")
+
+    def test_host_version_is_none_when_unreadable(self):
+        """Given a missing program; when asked its version; then None is returned."""
+        self.assertIsNone(check.host_version(str(self.root / "missing")))
+
+    def test_main_prints_version_warns_on_change_and_writes_json(self):
+        """Given a host whose --version changes mid-run; when main finishes; then the version is
+        printed, a warning names both values, and the JSON line records them."""
+        program = self.write_program('''
+            import pathlib, sys
+            stamp = pathlib.Path(sys.argv[0] + ".n")
+            n = int(stamp.read_text()) if stamp.exists() else 0
+            stamp.write_text(str(n + 1))
+            if sys.argv[1:] == ["--version"]:
+                print(f"mine 1.{n}")
+                raise SystemExit(0)
+            raise SystemExit(0)
+        ''')
+        log = self.root / "results.jsonl"
+        rows = [check.row("connects and lists the tools", "pass", "scripted")]
+        def fake_exchange(root, host, wait_s, limit_s, dead):
+            return rows, 0
+
+        with mock.patch.object(check, "exchange", fake_exchange), \
+                mock.patch.object(check.shutil, "which", side_effect=lambda p: p if p in (program, "tmux") else None), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            code = check.main(["--name", "mine", "--json", str(log), "--", program, "{prompt}"])
+        self.assertEqual(code, 2)                      # interrupt checks not tested without --tui
+        text = out.getvalue()
+        self.assertIn("host version: mine 1.0", text)
+        self.assertIn("warning: host version changed during the run (mine 1.0 -> mine 1.1)", text)
+        self.assertIn("some hosts update themselves", text)
+        record = json.loads(log.read_text().splitlines()[0])
+        self.assertEqual(record["host"], "mine")
+        self.assertEqual(record["version"], "mine 1.0")
+        self.assertEqual(record["version_after"], "mine 1.1")
+        self.assertEqual(record["results"], rows)
+
+    def test_main_json_omits_version_after_when_unchanged(self):
+        """Given a stable --version; when main writes JSON; then only version is stored."""
+        program = self.write_program('''
+            import sys
+            if sys.argv[1:] == ["--version"]:
+                print("mine 2.0")
+                raise SystemExit(0)
+            raise SystemExit(0)
+        ''')
+        log = self.root / "stable.jsonl"
+        rows = [check.row("connects and lists the tools", "pass")]
+
+        with mock.patch.object(check, "exchange", lambda *a, **k: (rows, 0)), \
+                mock.patch.object(check.shutil, "which", side_effect=lambda p: p if p == program else None), \
+                mock.patch("sys.stdout", new_callable=io.StringIO):
+            check.main(["--name", "stable", "--json", str(log), "--", program, "{prompt}"])
+        record = json.loads(log.read_text().splitlines()[0])
+        self.assertEqual(record["version"], "mine 2.0")
+        self.assertNotIn("version_after", record)
 
 
 class Interrupts(unittest.TestCase):

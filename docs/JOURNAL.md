@@ -2,6 +2,24 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-27 — [lesson] Cursor and Codex shared files cleanly, but Cursor read more than we meant it to
+
+Two agents from different vendors took turns on the same files through claims and messages, and the trouble came from a permission the operator gave.
+
+Cursor and Codex each got one real change to the host check, in the same three files. Neither task mentioned the other agent or agentdm. Cursor claimed the files before editing. Codex met the claim, asked for the files and waited.
+
+The operator, a Claude Code session, had approved `python3` for Cursor in advance. One of the maintainer's Claude Code hooks, which Cursor also runs, named a tool Cursor did not have. Its helper agent went looking, opened two personal settings files outside the project, and sent parts of them to Cursor's model service. The operator closed Cursor.
+
+Its claim went stale. Codex did not take the files; it stopped and asked. The operator released the claim, restarted Cursor in a macOS sandbox, and told Codex to wait until the files were free.
+
+Cursor claimed again, finished, released, then accepted Codex's request. Codex claimed the files and kept Cursor's work. Cursor released before it read the request, so this does not show that asking helped. The first claim, request and refusal to take over were the agents' own; the restart was not.
+
+agentdm cannot prevent such reading. It coordinates agents and does not confine them.
+
+Evidence: `experiments/host_check/`, `docs/INTEROP.md`.
+
+Keeper: approving an interpreter approves everything it can open.
+
 ## 2026-12-26 — [decision] We released 0.1.0 before every release condition was fully met
 
 We published the first release with some of its evidence incomplete, and wrote down what was missing instead of loosening the conditions afterwards.
