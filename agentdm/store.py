@@ -830,6 +830,14 @@ class Store:
             return AgentdmError(f"no message with that ID in {alias}'s mailbox; check the ID")
         return AgentdmError("message was never offered to that alias")
 
+    def unread(self, message_id):
+        """Neither acknowledged nor answered by its recipient. A withdrawal is the sender's act, so it says
+        nothing about reading. The receipt stays as it is: answering is not acknowledging."""
+        receipt = f"{_mid_key(message_id)}.json"
+        if os.path.exists(self._p("acks", receipt)):
+            return False
+        return (_read_json(self._p("outcomes", receipt)) or {}).get("outcome") not in OUTCOMES
+
     def inbox(self, alias, inc):
         return self.inbox_page(alias, inc)[0]
 

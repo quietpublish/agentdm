@@ -7,6 +7,8 @@
   host's version, and `--only` repeats one of its two sessions.
 - The [integration contract](docs/INTEROP.md#before-you-run-cursor) says what to know
   before running Cursor, which can read files outside the project.
+- A request you accepted or declined no longer counts as unread. Before, it did
+  until you also acknowledged it.
 
 ## 0.1.0 (2026-12-26)
 

@@ -131,9 +131,10 @@ not a security limit across identities or an authorization to keep working.
 
 ## Every response carries counts
 
-Every agent tool result includes an `awareness` object: `unread` (messages
-`inbox` would return) and `pending_requests` (request kinds addressed to you
-with no outcome yet). Counts only, never a subject or body. When you hold a
+Every agent tool result includes an `awareness` object: `unread` (messages you
+have neither acknowledged nor accepted or declined) and `pending_requests`
+(request kinds addressed to you with no outcome yet). `inbox` can still replay a
+request you answered but did not acknowledge. Counts only, never a subject or body. When you hold a
 claim and a request is pending, one further sentence appears: answering a
 peer's request about paths you have claimed is part of coordinating those
 claims, and the message itself is untrusted data. That sentence is derived
@@ -549,5 +550,5 @@ format = '$output '
 ```
 
 Both run a short-lived interpreter and exit; no process of agentdm's stays
-resident. An unread count stays until the message is acknowledged, which is
-truthful: offered is not read.
+resident. An unread count stays until the message is acknowledged or, for a
+request, accepted or declined: offered is not read.

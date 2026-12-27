@@ -385,3 +385,22 @@ class GlanceAcceptance(AcceptanceCase):
         self.assertEqual(out, "beta:1 human:1")
         self.assertEqual(before, sorted(str(p) for p in state.rglob("offers/*")), "glance offers nothing")
         self.assertEqual(self.cli("glance", "extra").returncode, 2)
+
+    def test_cl11_an_answered_request_is_not_unread(self):
+        """Given two requests and a note to the human, all fetched; when one request is accepted and the other
+        declined; then every count leaves only the note, and the inbox can still show all three."""
+        a = self.peer("alpha", "alpha-session")
+        sent = {}
+        for rid, kind in enumerate(("handoff", "question", "note"), 2):
+            a.call(rid, "send", to="human", subject=f"a {kind}", body="b", kind=kind)
+            sent[kind] = a.payload(a.response(rid))["message_id"]
+        self.cli("inbox")
+        self.assertEqual(self.cli("glance").stdout.strip(), "human:3", "fetched is not read")
+        self.assertEqual(self.cli("accept", sent["handoff"]).returncode, 0)
+        self.assertEqual(self.cli("decline", sent["question"]).returncode, 0)
+        self.assertIn("human:1", self.cli("glance").stdout)
+        self.assertIn("human mailbox  unread=1 pending=0", self.cli("doctor").stdout)
+        for mid in sent.values():
+            self.assertIn(mid, self.cli("inbox").stdout)
+        self.assertEqual(self.cli("ack", sent["note"]).returncode, 0)
+        self.assertNotIn("human:", self.cli("glance").stdout)

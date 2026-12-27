@@ -147,12 +147,14 @@ class AwarenessAcceptance(AcceptanceCase):
         beta.call(6, "decline", message_id=mid, reason="mid-edit")
         env = StdioPeer.payload(beta.response(6))["awareness"]
         self.assertEqual(env["pending_requests"], 0)
-        self.assertEqual(env["unread"], 1, "declining is not acknowledging")
+        self.assertEqual(env["unread"], 0, "an answered request has been read")
+        alpha.call(20, "status", message_id=mid)
+        self.assertEqual(StdioPeer.payload(alpha.response(20))["state"], "offered", "declining is not acknowledging")
         alpha.call(3, "send", to="beta", subject="synthetic", body="synthetic", kind="note")
         alpha.response(3)
         beta.call(7, "claims")
         env = StdioPeer.payload(beta.response(7))["awareness"]
-        self.assertEqual((env["unread"], env["pending_requests"]), (2, 0))
+        self.assertEqual((env["unread"], env["pending_requests"]), (1, 0))
         self.assertNotIn("note", env, "a note is not a request: no sentence")
 
     def test_in07_unreadable_mailbox_reads_unavailable_never_zero(self):

@@ -12,7 +12,7 @@ CLAIMS_SENTENCE = ("If a peer's request concerns paths you have claimed, answeri
 
 @serialized
 def counts(store, alias, from_alias=None):
-    """Unread messages and requests with no outcome yet, offered or not, in one pass that offers nothing.
+    """Unread messages (see Store.unread) and requests with no outcome yet, in one pass that offers nothing.
     A failed read is unavailable, never zero (DM-09)."""
     if from_alias is not None:
         validate_alias(from_alias)
@@ -22,9 +22,9 @@ def counts(store, alias, from_alias=None):
             sender = str(m["from"] or "").rpartition("/")[2]
             if from_alias is not None and sender != from_alias + "@agentdm":
                 continue
-            receipt = f"{_mid_key(m['message_id'])}.json"
-            unread += not os.path.exists(store._p("acks", receipt))
-            pending += m["kind"] in REQUEST_KINDS and not os.path.exists(store._p("outcomes", receipt))
+            unread += store.unread(m["message_id"])
+            pending += m["kind"] in REQUEST_KINDS and not os.path.exists(
+                store._p("outcomes", f"{_mid_key(m['message_id'])}.json"))
         return {"unread": unread, "pending_requests": pending}
     except Exception as exc:
         raise AgentdmError(f"mailbox read failure for {alias}: {type(exc).__name__}") from exc
