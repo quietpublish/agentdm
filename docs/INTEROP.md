@@ -40,6 +40,23 @@ An unknown tool is a JSON-RPC error, `-32602`. A bad or misspelled argument is a
 tool result with `isError: true` that names the argument, so the model can fix
 its call. An unsupported modern version is `-32022` with the supported list.
 
+## Check a host
+
+[`experiments/host_check/check.py`](../experiments/host_check/README.md) runs a real
+host in a throwaway project and tests it against this contract. First results, on
+macOS on 2026-12-26 and 27:
+
+| Host | Batch session (10 checks) | Interrupt session (3 checks) |
+| --- | --- | --- |
+| Claude Code 2.1.358 | All passed | Not seen: it stopped to ask whether to trust the folder |
+| Codex 0.180.0 | All passed | All passed, without its shared daemon |
+| Cursor agent 2026.12.23 | All passed | All passed |
+
+Cursor gives the server no session ID, so its roster row reads `transport-only`.
+Without a pinned alias, each new Cursor session gets a new mailbox.
+
+A host that has not been through it is not supported yet, even if it connects.
+
 ## Observed hosts
 
 Captured on 2026-12-22, macOS, by logging the wire between each host and the server.
@@ -48,7 +65,7 @@ Captured on 2026-12-22, macOS, by logging the wire between each host and the ser
 | --- | --- | --- | --- | --- |
 | Claude Code 2.1.356 | `claude-code` | `2026-07-28` | Yes | 3 of 3 |
 | Codex 0.179.0 | `codex-mcp-client` | `2026-07-28` | Yes; the tools sit behind a tool search | 6 of 6 |
-| Cursor agent 2026.08.25 | `Cursor` | `2025-11-25` | Not tested | Not tested; it connects and lists the tools |
+| Cursor agent 2026.08.25 | `Cursor` | `2025-11-25` | Yes, on 2026.12.23 | Not tested |
 | Gemini CLI | Not observed | Not observed | Not tested | Not tested |
 
 The last column comes from the [unbriefed-overlap trial](../experiments/unbriefed_overlap/README.md).

@@ -278,6 +278,11 @@ instructions, host naming, argument checks, claim paths and wildcards, receipts
 for missing messages, recovery after a crash, inbox paging and the header index.
 IO-18 to IO-22 came from a cross-family review and failed before their repair.
 
+`tests/test_host_check.py` runs the [host check](../experiments/host_check/README.md)
+against a scripted host with one fault at a time, such as a lost `wait` result or a
+server left running. Each fault must be named and no other check may fail. No model is
+called, and the interactive session is covered only through its verdicts.
+
 ## Gates this suite cannot replace
 
 The [release review](RELEASE_REVIEW.md) records when each was last met.
