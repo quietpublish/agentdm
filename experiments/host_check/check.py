@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Can this agent host work with agentdm? Runs the real host in a throwaway project and reads the evidence.
 
-usage: check.py cursor|claude|codex [--model NAME] [--json FILE] [--keep]
+usage: check.py cursor|claude|codex [--only exchange|interrupt] [--model NAME] [--json FILE] [--keep]
        check.py --name NAME [--config PATH_IN_PROJECT] [--tui COMMAND] -- COMMAND [ARG...]
 
 The host makes real model calls on your account. In a command, {prompt} becomes the task, {config} the path of
 an mcpServers JSON file and {config_json} its contents. --config also writes that JSON inside the project, for
 hosts that read it from there; {project} is the quoted project path. --tui is the interactive command, for the interrupt check; it needs tmux.
 
-Two sessions run at once, each with its own project and store, for about 75 seconds. Verdicts come from the messages the server logged
+By default, both sessions run at once, each with its own project and store, for about 75 seconds. Verdicts come from the messages the server logged
 and from the store, never from what the agent says it did. "not seen" means the agent did not try that step, which
 says nothing about the host. Exit status: 0 all passed, 1 something failed, 2 something was not seen or not tested.
 """
@@ -396,10 +396,22 @@ def interrupt(root, host, limit_s, dead):
         peer.close()
 
 
+def host_version(program):
+    """First line of `program --version`, or None if it cannot be read. Some hosts update themselves mid-run."""
+    try:
+        out = subprocess.run([program, "--version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    text = (out.stdout or out.stderr).strip()
+    return text.splitlines()[0] if text else None
+
+
 def parse(argv):
     argv, command = (argv[:argv.index("--")], argv[argv.index("--") + 1:]) if "--" in argv else (argv, None)
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("host", nargs="?", choices=("cursor", "claude", "codex"))
+    p.add_argument("--only", choices=("exchange", "interrupt"),
+                   help="run only the batch exchange or the interactive interrupt session")
     p.add_argument("--name")
     p.add_argument("--model")
     p.add_argument("--config", metavar="PATH_IN_PROJECT")
@@ -427,31 +439,50 @@ def parse(argv):
 
 def main(argv=None):
     a, host = parse(sys.argv[1:] if argv is None else argv)
-    program = host["batch"]({"command": "", "args": [], "env": {}})[0]
-    if not shutil.which(program):
-        print(f"{program} is not installed or not on PATH", file=sys.stderr)
-        return 2
+    skip_interrupt = None
+    if a.only == "exchange":
+        skip_interrupt = "--only exchange"
+    elif not host["tui"]:
+        skip_interrupt = "no --tui command was given"
+    elif not shutil.which("tmux"):
+        skip_interrupt = "tmux is not installed"
+
+    run_exchange = a.only != "interrupt"
+    program = None
+    if run_exchange or not skip_interrupt:
+        command = host["batch"] if run_exchange else host["tui"]
+        program = command({"command": "", "args": [], "env": {}})[0]
+        if not shutil.which(program):
+            print(f"{program} is not installed or not on PATH", file=sys.stderr)
+            return 2
+    before = host_version(program) if program else None
     root = Path(tempfile.mkdtemp(prefix="agentdm-host-check-")).resolve()
-    skip = "no --tui command was given" if not host["tui"] else None if shutil.which("tmux") else "tmux is not installed"
     dead = threading.Event()
     try:
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
-            first = pool.submit(exchange, root / "exchange", host, a.wait_s, a.limit_s, dead)
-            second = None if skip else pool.submit(interrupt, root / "interrupt", host, min(a.limit_s, 90), dead)
-            rows, code = first.result()
-            rows += second.result() if second else [row("interrupt checks", "not tested", skip)]
+            first = pool.submit(exchange, root / "exchange", host, a.wait_s, a.limit_s, dead) if run_exchange else None
+            second = None if skip_interrupt else pool.submit(interrupt, root / "interrupt", host, min(a.limit_s, 90), dead)
+            rows, code = first.result() if first else ([row("exchange checks", "not tested", "--only interrupt")], None)
+            rows += second.result() if second else [row("interrupt checks", "not tested", skip_interrupt)]
     finally:
         if a.keep:
             print(f"kept: {root}")
         else:
             shutil.rmtree(root, ignore_errors=True)
+    after = host_version(program) if program else None
+    print(f"host version: {before or 'unknown'}")
+    if before and after and before != after:
+        print(f"warning: host version changed during the run ({before} -> {after}); some hosts update themselves")
     for r in rows:
         print(f"{r['verdict']:<10}  {r['check']}" + (f"  ({r['detail']})" if r["detail"] else ""))
     if code:
         print(f"the host's exit status was {code}; rerun with --keep to read its output")
     if a.json:
+        record = {"host": host["name"], "version": before, "date": time.strftime("%Y-%m-%d"), "exit": code, "results": rows}
+        if after != before:
+            record["version_after"] = after
         with open(a.json, "a") as f:
-            f.write(json.dumps({"host": host["name"], "date": time.strftime("%Y-%m-%d"), "exit": code, "results": rows}) + "\n")
+            f.write(json.dumps(record) + "\n")
     verdicts = {r["verdict"] for r in rows}
     return 1 if "fail" in verdicts else 2 if verdicts - {"pass"} else 0
 

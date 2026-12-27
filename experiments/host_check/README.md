@@ -15,6 +15,22 @@ It takes about 75 seconds, makes real model calls on your account, and needs the
 host signed in. The interrupt checks also need `tmux`. Run it with `--help` for the
 options.
 
+It records the host program's version (`--version`) before and after the sessions,
+prints it with the results, and writes it on the `--json` line. If the version
+changes during the run it prints a warning: some hosts update themselves.
+
+By default, both sessions run together. To repeat just the session that failed,
+add `--only exchange` for the batch session or `--only interrupt` for the
+interactive session.
+
+```sh
+python3 experiments/host_check/check.py codex --only exchange
+python3 experiments/host_check/check.py codex --only interrupt
+```
+
+The report marks the skipped session's checks as `not tested`. A partial run
+exits with status 2 even if every selected check passes, or 1 if any check fails.
+
 ## What it checks
 
 | Session | Checks |
@@ -28,7 +44,7 @@ instructions, and one added to each `wait` result. The agent has to send them ba
 
 - `fail`: the host, or the agent in it, did something the contract rules out.
 - `not seen`: the agent did not try that step. It says nothing about the host.
-- `not tested`: the check could not run, for example without `tmux`.
+- `not tested`: the check was skipped by `--only` or could not run, for example without `tmux`.
 
 Models vary, so repeat a run before you believe one odd result. A pass shows that the
 host can do these things, not that its agents will coordinate without being asked.

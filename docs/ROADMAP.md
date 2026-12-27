@@ -99,7 +99,9 @@ observations; do not clean them up to make a milestone look complete.
 
 ## Later: only after acceptance
 
-- Verify Gemini and Cursor independently before claiming support.
+- Verify Gemini independently before claiming support. Cursor passed the host check
+  and did one small task with Codex on 2026-12-27; it still needs ordinary work, and
+  a case where it is the one that meets a held claim.
 - Exercise addressed handoffs during ordinary cross-family work, with claims
   consulted and explicitly released by interactive contributors.
 - Consider a pinned-interpreter installer or packaging only after an install by

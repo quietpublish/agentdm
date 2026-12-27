@@ -3,7 +3,10 @@
 ## Unreleased
 
 - A [host check](experiments/host_check/README.md) tests whether a coding-agent host
-  meets agentdm's contract, by running it in a throwaway project.
+  meets agentdm's contract, by running it in a throwaway project. It records the
+  host's version, and `--only` repeats one of its two sessions.
+- The [integration contract](docs/INTEROP.md#before-you-run-cursor) says what to know
+  before running Cursor, which can read files outside the project.
 
 ## 0.1.0 (2026-12-26)
 

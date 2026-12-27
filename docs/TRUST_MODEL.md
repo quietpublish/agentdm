@@ -12,8 +12,8 @@ Linux have local and hosted test receipts. Claude Code and Codex have worked
 together through it, with and without hooks, on the maintainer's machine. On a
 second Mac, the maintainer has checked an install and an exchange with Claude Code
 only. No install by anyone else is recorded. Cursor has passed the
-[host check](../experiments/host_check/README.md) but has not done real work with
-another agent. Gemini, Windows,
+[host check](../experiments/host_check/README.md) and has done one small real task
+alongside Codex ([what to know first](INTEROP.md#before-you-run-cursor)). Gemini, Windows,
 network/synced filesystems and multi-user or cross-machine messaging are not
 verified/supported use cases.
 

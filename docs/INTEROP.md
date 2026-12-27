@@ -57,6 +57,22 @@ Without a pinned alias, each new Cursor session gets a new mailbox.
 
 A host that has not been through it is not supported yet, even if it connects.
 
+## Before you run Cursor
+
+On 2026-12-27 Cursor agent 2026.12.23 did a real task alongside Codex
+([journal](JOURNAL.md)). Three things were seen on the maintainer's Mac:
+
+- **It ran the user's Claude Code hooks.** Text from a hook written for another host
+  can send it looking for tools it does not have.
+- **It read outside the project.** With `python3` approved in advance, it opened
+  personal settings files and sent parts of them to its model service. Do not
+  approve general interpreters such as `python3`, `node` or `sh` in advance: that
+  approves everything they can open. To limit what it can read, run the whole
+  program in an operating-system sandbox.
+- **It updated itself between runs.** The host check records the version for this reason.
+
+agentdm does not confine any host. See the [trust model](TRUST_MODEL.md).
+
 ## Observed hosts
 
 Captured on 2026-12-22, macOS, by logging the wire between each host and the server.
@@ -65,9 +81,10 @@ Captured on 2026-12-22, macOS, by logging the wire between each host and the ser
 | --- | --- | --- | --- | --- |
 | Claude Code 2.1.356 | `claude-code` | `2026-07-28` | Yes | 3 of 3 |
 | Codex 0.179.0 | `codex-mcp-client` | `2026-07-28` | Yes; the tools sit behind a tool search | 6 of 6 |
-| Cursor agent 2026.08.25 | `Cursor` | `2025-11-25` | Yes, on 2026.12.23 | Not tested |
+| Cursor agent 2026.08.25 | `Cursor` | `2025-11-25` | Yes, on 2026.12.23 | Not tested; it claimed before editing in 2 of 2 |
 | Gemini CLI | Not observed | Not observed | Not tested | Not tested |
 
-The last column comes from the [unbriefed-overlap trial](../experiments/unbriefed_overlap/README.md).
+The last column comes from the [unbriefed-overlap trial](../experiments/unbriefed_overlap/README.md),
+except for Cursor, which comes from the 2026-12-27 [task with Codex](JOURNAL.md).
 These are small samples of one simple task. They show the convention reaches the
 model and changes what it does, not how often it would hold over a working day.
