@@ -2,6 +2,25 @@
 
 Newest first. Written at the moment of realization, not reconstructed. Append-only.
 
+## 2026-12-26 — [decision] We released 0.1.0 before every release condition was fully met
+
+We published the first release with some of its evidence incomplete, and wrote down what was missing instead of loosening the conditions afterwards.
+
+The roadmap asked for a working day in which two agents settled a real conflict, and for someone else to install agentdm on another computer. The maintainer accepted something close to each:
+
+- Two sessions stood in for the day. One was unstaged but had no conflict. The other had a conflict, but we chose the overlapping work.
+- The maintainer did the second install, on another Mac, with Claude Code only. A message went each way and both were acknowledged.
+
+Nobody else has yet followed the guide alone. Codex and Linux are untested on a second computer. The last full source review was at `f1123b7`, before its own fixes, not on the release commit.
+
+That review and the second install still found problems. A message could clear the reader's terminal or imitate the human. On the second Mac, the first acknowledgement failed because a placeholder from chat instructions was run as written, and the guide had a similar one. These were fixed before the tag.
+
+`v0.1.0` is commit `b39095f`. All six hosted test jobs passed on it before we tagged it, and a fresh clone of the tag reports the right version.
+
+Evidence: `docs/RELEASE_REVIEW.md`, `docs/ROADMAP.md`.
+
+Keeper: when you accept less evidence than you asked for, record the gap beside the decision.
+
 ## 2026-12-26 — Codex reported its work finished with `complete`
 
 Two trials of a handoff. The operator was again a Claude Code session acting
