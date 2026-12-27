@@ -44,6 +44,7 @@ Run the full test baseline and deliberate regressions with `python3 tests/run_mu
 | CL-08 | Requests in every state, one withdrawn unfetched, notes and a claim | Human runs `log --open`, alone or with the other filters | Only unanswered requests and accepted ones not reported finished remain, in order. A withdrawn request reads withdrawn even if never fetched. Receipts are unchanged. | Real bin/agentdm and store |
 | CL-09 | A request and a claim full of control and bidirectional characters | Human runs `inbox`, `tail`, `log` and `claims` | Each is shown escaped; none reaches the terminal | Real bin/agentdm and stdio peer; `tail` runs in process |
 | CL-10 | A body that imitates a message from the human | Human runs `inbox` | Only agentdm's own header starts at the left margin | Real bin/agentdm and stdio peer |
+| CL-11 | Two requests and a note to the human, all fetched | One request is accepted, the other declined | `glance` and `doctor` count only the note as unread; `inbox` still shows all three | Real bin/agentdm and stdio peer |
 | DOC-01 | A new reader | README routes them by audience | User, contributor and license entrypoints exist | Local documentation |
 | DOC-02 | A local Markdown link | Its file target is followed | Target exists | All repository Markdown docs; not an external-link or anchor checker |
 | DOC-03 | Published hook JSON | Examples are parsed and commands run with either disable marker | Correct event wiring; no output/state; enabled session positive control writes | Real scripts; not real-host dispatch |
@@ -56,7 +57,7 @@ Run the full test baseline and deliberate regressions with `python3 tests/run_mu
 | IN-03 | A review-request and a note | Fetched | Only the request expects an outcome; the frame says ack is not acceptance | Real inbox text |
 | IN-04 | A live sender | Kind is outside the vocabulary | Refused; nothing queued | Real stdio |
 | IN-05 | An agent's question to the human | Human accepts from the CLI | Reply reaches the agent; status shows accepted; a note cannot be answered; `--kind` is validated | Real bin/agentdm and stdio |
-| IN-06 | A held claim and a queued request | Any tool is called | Every result carries unread and pending counts, the claims sentence only when a claim is held and a request pending, never a subject or body; the outcome drops pending to zero without acknowledging | Real stdio |
+| IN-06 | A held claim and a queued request | Any tool is called | Every result carries unread and pending counts, the claims sentence only when a claim is held and a request pending, never a subject or body; the outcome drops both counts to zero, and the receipt still does not say acknowledged | Real stdio |
 | IN-07 | A mailbox that cannot be listed | Any tool is called | `awareness` is `unavailable`; the tool still answers; no zero is invented | Real stdio and filesystem permissions |
 | IN-08 | A request to a peer and a wait on it | The wait times out | The result names the peer's presence and availability and the message's receipt, outcome and meaning; an unknown alias reads `unknown`; no diagnosis without those arguments | Real stdio |
 | IN-09 | An accepted request | The requester fetches the reply | The reply's metadata and frame name the decided message and its outcome | Real inbox text |

@@ -42,8 +42,7 @@ def _mail(store, alias):
     for message in store.headers(alias):
         mid = message["message_id"]
         status = store.receipt(mid)
-        if status["state"] != "acknowledged":
-            unread += 1
+        unread += store.unread(mid)
         if message["kind"] in REQUEST_KINDS and not status.get("outcome"):
             sender = str(message["from"]).rpartition("/")[2].rpartition("@")[0]
             sender = sender if ALIAS_RE.fullmatch(sender) else "?"

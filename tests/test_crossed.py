@@ -47,6 +47,8 @@ class Crossed(AcceptanceCase):
         self.assertEqual((won["outcome"], won["withdrawn"]), ("accepted", [first]))
         self.assertIn("yours stands", self.do(self.b, "accept", message_id=first, crossed="withdraw_mine"))
         self.assertEqual((self.outcome(first), self.outcome(second)), ("withdrawn", "accepted"))
+        fetched = json.loads(self.do(self.b, "wait", from_alias="alpha", timeout_s=0))
+        self.assertEqual(fetched["unread"], 2, "a withdrawal is the sender's act: B may not have read it")
 
     def test_cr09_an_accepted_proposal_cannot_be_withdrawn(self):
         """Given B already accepted A's; when A tries to withdraw it and accept B's; then nothing is
