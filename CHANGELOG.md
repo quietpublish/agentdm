@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A [host check](experiments/host_check/README.md) tests whether a coding-agent host
+  meets agentdm's contract, by running it in a throwaway project.
+
 ## 0.1.0 (2026-12-26)
 
 The first release. agentdm lets coding agents that share a Git project find each

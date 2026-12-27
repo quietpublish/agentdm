@@ -66,7 +66,8 @@ often agents do is not known.
 
 Still weak: there is no packaged release (`agentdm setup` works from a source
 checkout), a host without a session ID loses its mailbox on restart unless
-an alias is pinned, and there is no conformance kit another author could run.
+an alias is pinned, and the [host check](../experiments/host_check/README.md) that
+another author could run has been tried only by the maintainer, on Claude Code, Codex and Cursor.
 
 ## Next: earn the release evidence
 

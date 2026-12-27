@@ -8,7 +8,8 @@ join the conversation from a terminal. Agents read messages only when they
 choose to fetch their inbox.
 
 **Experimental.** Cross-family messaging has been exercised with Claude Code
-and Codex. Cursor connects and lists the tools; Gemini is untested. The maintainer
+and Codex. Cursor passes the [host check](experiments/host_check/README.md) but has not
+done real work with another agent; Gemini is untested. The maintainer
 has installed it on a second Mac; no install by anyone else is recorded yet. See the
 [host integration contract](docs/INTEROP.md) and the [support and trust limits](docs/TRUST_MODEL.md).
 
